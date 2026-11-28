@@ -58,6 +58,7 @@ F1–F3 kaskadina + F4/F5 rinnakkain ─> kampa ─> tasonhallinta ─> suu (m-s
 | | Jännitys | Äänihuulten puristus: pehmeä ↔ kirkas ja kireä |
 | | Henkäys | Henkäyskohina (0.5 = luonnollinen) |
 | | Vibrato | Lisävibrato |
+| | Rääkäisy | Maukaisun alku vaiheittain: nn (nasaali, suu kiinni, noin ensimmäiset 10 %) → jj/i (korkea F2, kohinaa ja karheutta, noin 30 %:iin asti) → liikerata. 0 = pehmeä alku. Ei vaikuta kirjoitettuun maukaisuun, jossa teksti määrää alun |
 | AIKA | Venytys | Liikeradan kesto (0.1×–16×) |
 | | Pito | **Kerta**: soi aina kokonaan. **Pysäytä**: jää pitokohtaan. **Edestakaisin** / **Luuppi**: liikkuu pitoalueella. Kun kosketin irrotetaan, liikerata jatkuu loppuun (miau → *u*) |
 | | Pitokohta, Pitoalue | Pitoalueen paikka ja leveys (vihreä alue näytössä) |
@@ -99,6 +100,8 @@ Kissa · Ruokaa! · Harjattava kissa · Yksinäinen kissa · Venyvä kissa · Ki
 Jokainen nuotti arpoo yhden maukaisun. **Vaihtelu 0** soittaa aina tyypillisimmän. Suurella Vaihtelulla myös kissan oma sävelkorkeus vaikuttaa hieman.
 
 **Formantit** mitataan harmonisten voimakkuuksista (LPC ei toimi näin korkealla äänellä), ja myös formanttien voimakkuudet tallennetaan. Näin esimerkiksi ruokamaukaisun kirkas "nj"-alku (F2 noin 2,5–3 kHz) säilyy.
+
+**Kuuntelupalautteen perusteella** formantit ovat oikeissa maukaisuissa leveämpiä (kapeat soivat), yläpää vaimenee kahden navan suotimella, ja alun nasaali on n eikä m ("muau" → "njau").
 
 **Käheys**: jaksojen välinen epäsäännöllisyys (jitter, shimmer), nopea satunnainen sävelhuojunta ja glottiksen tahdissa sykkivä henkäyskohina. **Pehmeä alku** (15 ms) ja kohinan kulku aina formanttien kautta poistavat alun napsahduksen. 4 kHz:n yläpuolella harmoniset hiipuvat ja kohina korvaa ne.
 
