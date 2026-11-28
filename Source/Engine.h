@@ -16,6 +16,15 @@
 #include <cstdint>
 #include <vector>
 
+#ifndef FORMANT_G1
+#define FORMANT_G1 1.0f
+#define FORMANT_G2 1.0f
+#define FORMANT_G3 0.8f
+#define FORMANT_DIRECT 0.2f
+#endif
+#ifndef F0HP_RATIO
+#define F0HP_RATIO 1.3f
+#endif
 namespace miau
 {
 constexpr float pi = 3.14159265358979f;
@@ -70,6 +79,12 @@ struct Track
 };
 
 template <size_t N> constexpr Track track (const Key (&a)[N]) { return { a, (int) N }; }
+} // namespace miau
+
+#include "RealMeows.h" // oikeista kissoista poimitut maukaisut (tools/build_real_meows.py)
+
+namespace miau
+{
 
 enum class Kind { voiced, purr };
 
@@ -153,11 +168,12 @@ namespace voc
     inline const Key muRough[] = { { 0, .85f } };
 }
 
-inline const std::array<Vocalization, 6>& vocalizations()
+// Käsin piirretyt ääntelyt (indeksit 0–5 = Piirretty miau, Mouru, Trilli, Kehräys, Sähinä, Murina)
+inline const std::array<Vocalization, 6>& drawnVocalizations()
 {
     using namespace voc;
     static const std::array<Vocalization, 6> v { {
-        { "Miau", Kind::voiced, 0.75f, 74, 0, track (miPitch), track (miF1), track (miF2), track (miF3), track (miAmp),
+        { "Piirretty miau", Kind::voiced, 0.75f, 74, 0, track (miPitch), track (miF1), track (miF2), track (miF3), track (miAmp),
           track (miMouth), track (miBreath), track (miRough), track (one), 0.45f, 0.2f, 0.08f, 0, 0, 0.15f, 1.0f },
         { "Mouru", Kind::voiced, 2.6f, 70, 0, track (moPitch), track (moF1), track (moF2), track (moF3), track (moAmp),
           track (moMouth), track (moBreath), track (moRough), track (one), 0.5f, 0.4f, 0.5f, 0, 0, 0.15f, 1.0f },
@@ -171,6 +187,73 @@ inline const std::array<Vocalization, 6>& vocalizations()
           track (muMouth), track (muBreath), track (muRough), track (one), 0.5f, 0.5f, 0.05f, 0, 0, 0.2f, 1.5f },
     } };
     return v;
+}
+
+// Oikeat maukaisut liikeradoiksi: sama rakenne kuin käsin piirretyissä
+inline const std::array<Vocalization, real::numVariants>& realVocalizations()
+{
+    static const std::array<Vocalization, real::numVariants> v = []
+    {
+        std::array<Vocalization, real::numVariants> a {};
+        static const Key rough[] = { { 0, .15f }, { .5f, .06f }, { 1, .15f } };
+        for (int i = 0; i < real::numVariants; ++i)
+        {
+            const auto& r = real::variants[i];
+            a[(size_t) i] = { "Miau", Kind::voiced, r.dur, r.refNote, 0, r.pitch, r.f1, r.f2, r.f3, r.amp, r.mouth,
+                              r.breath, track (rough), track (voc::one), r.holdPos, r.holdLen, 0.05f, 0, 0, 0.15f, 1.0f };
+        }
+        return a;
+    }();
+    return v;
+}
+
+// Ääntelytyypit (Ääntely-valinta). Uudet lisätään aina loppuun, jotta
+// tallennetut projektit säilyvät.
+struct TypeDef { const char* name; bool real; int first, count; char context; };
+inline const std::array<TypeDef, 10>& types()
+{
+    static const std::array<TypeDef, 10> t { {
+        { "Miau", true, 0, 0, 0 },          // kaikki oikeat maukaisut
+        { "Mouru", false, 1, 1, 0 },
+        { "Trilli", false, 2, 1, 0 },
+        { "Kehräys", false, 3, 1, 0 },
+        { "Sähinä", false, 4, 1, 0 },
+        { "Murina", false, 5, 1, 0 },
+        { "Ruokamiau", true, 0, 0, 'F' },   // odottaa ruokaa
+        { "Harjausmiau", true, 0, 0, 'B' }, // harjattavana
+        { "Yksinäinen miau", true, 0, 0, 'I' }, // yksin vieraassa paikassa
+        { "Piirretty miau", false, 0, 1, 0 },
+    } };
+    return t;
+}
+constexpr int numTypes = 10;
+
+inline int variantCount (int type)
+{
+    const auto& td = types()[(size_t) std::clamp (type, 0, numTypes - 1)];
+    if (! td.real) return td.count;
+    int n = 0;
+    for (int i = 0; i < real::numVariants; ++i) n += (td.context == 0 || real::variants[i].context == td.context) ? 1 : 0;
+    return n;
+}
+
+// variant = 0 on aina tyypillisin (suurimman ryhmän medoidi)
+inline const Vocalization& vocFor (int type, int variant)
+{
+    const auto& td = types()[(size_t) std::clamp (type, 0, numTypes - 1)];
+    if (! td.real) return drawnVocalizations()[(size_t) td.first];
+    const int n = std::max (1, variantCount (type));
+    variant = ((variant % n) + n) % n;
+    if (td.context == 0)
+    {
+        // kaikki tilanteet: järjestetään niin, että eri tilanteiden tyypillisimmät tulevat ensin
+        static const int perCtx = real::numVariants / 3;
+        const int idx = (variant % 3) * perCtx + variant / 3;
+        return realVocalizations()[(size_t) std::clamp (idx, 0, real::numVariants - 1)];
+    }
+    for (int i = 0, k = 0; i < real::numVariants; ++i)
+        if (real::variants[i].context == td.context && k++ == variant) return realVocalizations()[(size_t) i];
+    return realVocalizations()[0];
 }
 
 // ---------------------------------------------------------------------------
@@ -294,8 +377,11 @@ struct Glottal
 struct SVF // TPT-tilamuuttujasuodin (Zavalishin), alipäästö
 {
     float ic1 = 0, ic2 = 0, a1 = 1, a2 = 0, a3 = 0;
-    void set (float g, float k) { a1 = 1.0f / (1.0f + g * (g + k)); a2 = g * a1; a3 = g * a2; }
+    void set (float g, float kq) { a1 = 1.0f / (1.0f + g * (g + kq)); a2 = g * a1; a3 = g * a2; }
     float bpOut = 0;
+    float k = 1.4142f;
+    void setHp (float g, float kk) { k = kk; set (g, kk); }
+    float hp (float v0) { const float l = lp (v0); return v0 - k * bpOut - l; }
     float lp (float v0)
     {
         const float v3 = v0 - ic2;
@@ -361,7 +447,7 @@ private:
 struct Telemetry
 {
     std::atomic<float> playhead { -1.0f }, weird { 0.0f }, gate { 0.0f };
-    std::atomic<int> type { 0 }, gateStep { -1 };
+    std::atomic<int> type { 0 }, variant { 0 }, gateStep { -1 };
 };
 
 // ---------------------------------------------------------------------------
@@ -394,7 +480,11 @@ struct Voice
     float wob[3] {}, wobRate[3] {};
     float prevAmp = 0;
     float lastGate = 1;
+    int type = 0, variant = 0;
+    const Vocalization* vc = nullptr;
     SVF hi[2];          // rinnakkaiset korkeat formantit (F4, F5)
+    float fk[3] { 1, 1, 1 }; // formanttien 1/Q (kaistanpäästön normalisointi)
+    SVF f0Hp;            // heikentää perustaajuutta (kissalla heikko, mitattu)
     float agcEnv = 1e-3f, agcGain = 1;
 };
 
@@ -519,7 +609,7 @@ private:
         v.prevAmp = 0;
         v.lastGate = 1;
         // formanttien silotus alkaa suoraan liikeradan alusta
-        const auto& vc = vocalizations()[(size_t) std::clamp (p.type, 0, 5)];
+        const auto& vc = *v.vc;
         const Track* fts[3] = { &vc.f1, &vc.f2, &vc.f3 };
         for (int i = 0; i < 3; ++i) v.fSm[i].z = std::log (fts[i]->eval (0));
         v.fSm[3].z = std::log (5600.0f);
@@ -528,13 +618,21 @@ private:
     void roll (Voice& v)
     {
         const float var = p.variation;
+        // oikeista maukaisuista arvotaan nuottikohtaisesti yksi (Vaihtelu 0 = aina tyypillisin)
+        v.type = std::clamp (p.type, 0, numTypes - 1);
+        const int nv = variantCount (v.type);
+        v.variant = (nv > 1 && var > 0.05f) ? (int) (v.rng.uni() * (float) nv) % nv : 0;
+        v.vc = &vocFor (v.type, v.variant);
         v.vContour = 1 + 0.35f * var * v.rng.bip();
         v.vDur = 1 + 0.25f * var * v.rng.bip();
         const float common = 0.08f * var * v.rng.bip();
         for (float& f : v.vF) f = 1 + common + 0.04f * var * v.rng.bip();
         v.vDetune = 0.25f * var * v.rng.bip();
+        // suurella vaihtelulla myös oikean kissan oma sävelkorkeus vaikuttaa hieman
+        if (types()[(size_t) v.type].real && var > 0.5f)
+            v.vDetune += clampf ((v.vc->refNote - 74.0f) * (var - 0.5f), -4.0f, 4.0f);
         v.vibPh = v.rng.uni();
-        v.vibRate = (p.type == 1 ? 3.0f : 5.0f) + v.rng.uni() * 1.5f; // mouru huojuu hitaammin
+        v.vibRate = (v.type == 1 ? 3.0f : 5.0f) + v.rng.uni() * 1.5f; // mouru huojuu hitaammin
         for (int i = 0; i < 3; ++i) { v.wob[i] = v.rng.uni(); wobRateInit (v, i); }
     }
     void wobRateInit (Voice& v, int i) { v.wobRate[i] = 0.4f + 1.6f * v.rng.uni(); }
@@ -588,7 +686,7 @@ private:
         const float vol = std::pow (10.0f, p.volumeDb / 20.0f);
         for (int s = 0; s < n; ++s) { L[s] += mix[(size_t) s] * vol; R[s] += mix[(size_t) s] * vol; }
         room.process (mix.data(), L, R, n, p.room * vol * 0.9f);
-        if (newest) { tele.playhead.store (newest->ph); tele.type.store (p.type); tele.weird.store (weirdNow (*newest)); }
+        if (newest) { tele.playhead.store (newest->ph); tele.type.store (newest->type); tele.variant.store (newest->variant); tele.weird.store (weirdNow (*newest)); }
         else tele.playhead.store (-1.0f);
     }
 
@@ -605,7 +703,7 @@ private:
 
     void renderVoice (Voice& v, int n)
     {
-        const auto& vc = vocalizations()[(size_t) std::clamp (p.type, 0, 5)];
+        if (v.vc == nullptr) { v.active = false; return; }
         const float dt = 1.0f / sr;
         const float ctlDt = ctl * dt;
         float* out = mix.data();
@@ -625,6 +723,7 @@ private:
                 roll (v);
                 v.mouthSm.z = std::max (v.mouthSm.z, 0.8f);
             }
+            const Vocalization& vc = *v.vc;
             const float w = weirdNow (v);
             float speed = 1.0f / (vc.dur * p.stretch * v.vDur);
             speed /= 1.0f + 8.0f * p.melt * w;
@@ -732,7 +831,7 @@ private:
                 const float hz = clampf (std::exp (v.fSm[i].lp (logF[i], fc)), 80.0f, nyq);
                 const float bw = bwBase[i] * (1 - 0.8f * w) * (1 + 0.6f * ms) * (hz / 1000.0f * 0.3f + 0.7f);
                 const float q = clampf (hz / std::max (20.0f, bw), 0.7f, 25.0f);
-                if (i < 3) v.f[i].set (std::tan (pi * hz / sr), 1.0f / q);
+                if (i < 3) { v.f[i].set (std::tan (pi * hz / sr), 1.0f / q); v.fk[i] = 1.0f / q; }
                 else
                 {
                     const float qh = (vc.air > 0.5f ? 1.4f : 3.0f) * (1 + 3 * w);
@@ -741,6 +840,7 @@ private:
                 }
             }
             const float hiGain = (1 - ms) * (1 - ms);
+            v.f0Hp.setHp (std::tan (pi * std::min (nyq, f0 * F0HP_RATIO) / sr), 1.4142f);
             const float mouthCut = lerp (9000.0f, 700.0f, ms);
             const float mouthC = 1 - std::exp (-2 * pi * std::min (mouthCut, nyq) / sr);
             const float mouthGain = 1 - 0.55f * ms;
@@ -794,8 +894,15 @@ private:
                     src *= 2.5f;
                 }
                 const float nz = noise * nAmt * 0.5f;
-                float x = src + nz * (1 - vc.air);
-                for (int i = 0; i < 3; ++i) x = v.f[i].lp (x);
+                // F1–F3 rinnakkain kaistanpäästöinä (huippuvahvistus 1). Mitattu CatMeows-
+                // aineistosta: kissan maukaisun yläpää on paljon kirkkaampi kuin ihmisen
+                // vokaalimallin (alipäästökaskadin) antama, joten rinnakkainen pankki.
+                const float xin = src + nz * (1 - vc.air);
+                float x = 0.0f;
+                static constexpr float fGainPar[3] = { FORMANT_G1, FORMANT_G2, FORMANT_G3 };
+                for (int i = 0; i < 3; ++i) { v.f[i].lp (xin); x += fGainPar[i] * v.fk[i] * v.f[i].bpOut; }
+                x += FORMANT_DIRECT * xin;
+                x = v.f0Hp.hp (x);
                 const float hx = src * 0.35f + nz * (0.3f + 3.0f * vc.air);
                 v.hi[0].lp (hx);
                 v.hi[1].lp (hx);

@@ -24,7 +24,7 @@ miau::EngineParams MiauProcessor::readParams() const
 {
     using namespace mi;
     miau::EngineParams e;
-    e.type = juce::jlimit (0, (int) miau::vocalizations().size() - 1, (int) std::lround (p (id::type)));
+    e.type = juce::jlimit (0, miau::numTypes - 1, (int) std::lround (p (id::type)));
     e.transpose = p (id::transpose);
     e.size = p (id::size);
     e.variation = p (id::variation);

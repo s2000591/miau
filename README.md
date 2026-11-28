@@ -1,6 +1,6 @@
 # Miau
 
-Kissaäänisyntikka (VST3). Aluksi ääni on kuin oikea kissa, joka maukuu, mouruaa, trillaa, kehrää, sähisee tai murisee. Sitten se venyy, vanuu ja muuttuu oudoksi. Mukana on trancegate, jonka askelilla kissa voi sulkea suunsa.
+Kissaäänisyntikka (VST3). Maukaisujen liikeradat on poimittu oikeista kissoista ([CatMeows](https://zenodo.org/records/4008297), 440 äänitettä). Aluksi ääni on kuin oikea kissa, joka maukuu, mouruaa, trillaa, kehrää, sähisee tai murisee. Sitten se venyy, vanuu ja muuttuu oudoksi. Mukana on trancegate, jonka askelilla kissa voi sulkea suunsa.
 
 Ääni syntetisoidaan kokonaan, eikä pluginissa ole näytteitä. Jokainen ääntely on **liikerata**: avainkehyksiä sävelkaarelle, formanteille (vokaaleille), voimakkuudelle, suun asennolle, henkäykselle ja karheudelle. **Toistopää** kulkee liikerataa pitkin. Koska aika on erotettu sävelestä ja vokaaleista, hidastettu *miau* kuulostaa *miiiaaauuu*:lta eikä nauhan hidastukselta.
 
@@ -33,10 +33,10 @@ F1–F3 kaskadina + F4/F5 rinnakkain ─> kampa ─> tasonhallinta ─> suu (m-s
 
 | Osio | Säädin | Mitä tekee |
 |---|---|---|
-| ÄÄNTELY | Ääntely | Miau, Mouru, Trilli, Kehräys, Sähinä, Murina |
+| ÄÄNTELY | Ääntely | Miau (oikeat kissat), Mouru, Trilli, Kehräys, Sähinä, Murina, Ruokamiau, Harjausmiau, Yksinäinen miau, Piirretty miau |
 | | Transp. | Transponointi. Oletus +12, joten C4 soi kuten C5. Oikea kissa maukuu noin D5–A5:n korkeudella |
 | | Koko | Pieni = kissanpentu, iso = leijona (formantit) |
-| | Vaihtelu | Jokainen nuotti on erilainen: kaari, kesto ja vokaalit. 0 = täsmälleen sama joka kerta |
+| | Vaihtelu | Jokainen nuotti on erilainen: oikeista maukaisuista arvotaan yksi, ja kaari, kesto ja vokaalit vaihtelevat. 0 = aina tyypillisin, täsmälleen sama |
 | | Kaari | Sävelkaaren syvyys (0 = tasainen, 2 = liioiteltu) |
 | | F-seuranta | Seuraavatko formantit soitettua säveltä. 0 = sama kissa joka korkeudella |
 | | Jännitys | Äänihuulten puristus: pehmeä ↔ kirkas ja kireä |
@@ -67,23 +67,32 @@ Kaikissa säätimissä on tooltip.
 
 ## Tehdaspresetit
 
-Kissa · Venyvä kissa · Kissa muuttuu oudoksi · Trancekissa · Miau-tavut · Pilkottu mouru · Kiima-ulvonta · Kissakuoro · Kissanpentu · Trilli · Kehräys · Kehräysbasso · Sähinä · Sähisevä virveli · Murina · Leijona · Robottikissa · Putkikissa · Avaruuskissa
+Kissa · Ruokaa! · Harjattava kissa · Yksinäinen kissa · Venyvä kissa · Kissa muuttuu oudoksi · Trancekissa · Miau-tavut · Pilkottu mouru · Kiima-ulvonta · Kissakuoro · Kissanpentu · Trilli · Kehräys · Kehräysbasso · Sähinä · Sähisevä virveli · Murina · Leijona · Robottikissa · Putkikissa · Piirroskissa · Avaruuskissa
 
 **Kehräysbasso** soittaa sävelkorkeutta. Transponointi on +36, joten soitettu sävel ja kehräyksen pulssitaajuus osuvat yhteen. Kokeile matalilla koskettimilla.
 
-## Oikeat kissat: liikeratojen poiminta
+## Oikeat kissat
 
-Nykyiset liikeradat on piirretty käsin kissan ääntelyn tunnettujen piirteiden pohjalta. `tools/extract_trajectory.py` poimii äänitteestä samanmuotoiset taulukot:
+**Miau**, **Ruokamiau**, **Harjausmiau** ja **Yksinäinen miau** perustuvat oikeisiin äänitteisiin CatMeows-aineistosta, jossa on 440 maukaisua 21 kissalta kolmessa tilanteessa. `tools/build_real_meows.py` käsittelee aineiston näin:
+
+1. Sävelkaari, voimakkuus, soinnillisuus ja F1/F2 mitataan jokaisesta maukaisusta. Analyysi rajataan soinnilliseen osaan, ja taustakohina vähennetään.
+2. Sävelentunnistuksen oktaavivirheet ja lähes soinnittomat äänitteet karsitaan pois.
+3. Kunkin tilanteen maukaisut ryhmitellään (k-means) sävelkaaren ja voimakkuuskäyrän muodon mukaan, ja jokaisesta ryhmästä valitaan keskeisin oikea maukaisu. Tuloksena on neljä tyypillistä maukaisua tilannetta kohden, eli yhteensä 12.
+4. Tulos kirjoitetaan tiedostoon `Source/RealMeows.h`.
+
+Jokainen nuotti arpoo yhden maukaisun. **Vaihtelu 0** soittaa aina tyypillisimmän. Suurella Vaihtelulla myös kissan oma sävelkorkeus vaikuttaa hieman.
+
+**Äänenväri on kalibroitu aineistoon.** Ensimmäinen versio käytti ihmisen puhesyntetisaattorista tuttua alipäästökaskadia. Kun keskispektriä verrattiin aineistoon, synteesi osoittautui 2–3 kHz:n alueella lähes 40 dB liian tummaksi. Nyt formantit ovat rinnakkaisia kaistanpäästöjä, ja perustaajuutta heikennetään. Oktaavikaistoittain spektrin muoto vastaa oikeita maukaisuja 0,6–3,8 kHz:n alueella muutaman dB:n tarkkuudella.
+
+Rajoitukset: aineisto on 8 kHz:n näytetaajuudella, joten yli 4 kHz:n alueesta ei ole mittausta. Lisäksi F1/F2-arviot ovat korkealla äänellä suuntaa-antavia. Mouru, trilli, kehräys, sähinä ja murina ovat yhä käsin piirrettyjä, ja vanha käsin piirretty maukaisu on tallessa nimellä **Piirretty miau**.
 
 ```
-pip install librosa numpy scipy matplotlib
-python tools/extract_trajectory.py --plot maukaisu.wav
-python tools/extract_trajectory.py --average --prefix ru CatMeows/F_*.wav
+pip install librosa numpy scipy
+python tools/build_real_meows.py polku/dataset          # uusi RealMeows.h
+python tools/extract_trajectory.py --plot maukaisu.wav  # yksittäisen äänitteen käyrät
 ```
 
-Tulosteen voi liittää `Source/Engine.h`:n `namespace voc` -osioon. Sävelkaari ja voimakkuus ovat luotettavia. Formanttien arvio on korkealla äänellä epätarkka, joten `--average` auttaa.
-
-Lähdeaineisto: [CatMeows](https://zenodo.org/records/4008297) (440 maukaisua, CC-BY-NC-4.0). Tiedostonimen alkukirjain kertoo tilanteen: B = harjaus, F = ruoan odotus, I = yksin vieraassa paikassa.
+Lähde: Ludovico ym., *CatMeows: A Publicly-Available Dataset of Cat Vocalizations* (2020), [zenodo.org/records/4008297](https://zenodo.org/records/4008297), lisenssi CC-BY-NC-4.0. Pluginissa ei ole näytteitä, vain äänitteistä mitatut käyrät. Ei-kaupalliseen käyttöön.
 
 ## Kääntäminen itse
 
@@ -95,8 +104,8 @@ cmake --build build --config Release
 JUCE haetaan automaattisesti.
 
 - **Testi**: `cmake -B build -DMI_BUILD_TESTS=ON` ja sen jälkeen `RenderTest`. Testi soittaa jokaisen presetin pluginin läpi, tarkistaa NaN-arvot ja hiljaisuuden ja tallentaa halutessa kuvan käyttöliittymästä (`RenderTest kuva.png`).
-- **Demot ilman JUCEa**: `g++ -O2 -std=c++17 tools/render.cpp -o render && ./render demot` tekee yhdeksän demokappaletta WAV-tiedostoiksi.
-- **pluginval**: VST3 läpäisee tiukimman tason 10 (28.11.2026, Linux-käännös).
+- **Demot ilman JUCEa**: `g++ -O2 -std=c++17 tools/render.cpp -o render && ./render demot` tekee demokappaleet WAV-tiedostoiksi.
+- **pluginval**: VST3 läpäisee tiukimman tason 10 (28.11.2026, v0.2.0, Linux-käännös).
 - **Uusi versio**: nosta versiota `CMakeLists.txt`:ssä. Mainin build tekee silloin GitHub-julkaisun automaattisesti.
 
 JUCE on lisensoitu AGPLv3:lla tai JUCEn omalla lisenssillä. Henkilökohtaiseen käyttöön tämä ei vaadi mitään erityistä.

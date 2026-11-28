@@ -134,5 +134,30 @@ int main (int argc, char** argv)
         p.type = 2; p.variation = 0.7f; p.room = 0.12f;
         scene (dir, "09_trilli", p, notes ({ { 0.1, 0.3, 72, 0.8f }, { 0.7, 0.3, 74, 0.8f }, { 1.2, 0.3, 76, 0.9f } }), 2.0);
     }
+    { // 10. oikeat kissat: kolme tilannetta, kolme maukaisua kustakin
+        EngineParams p;
+        p.holdMode = holdOnce; p.variation = 0.6f; p.room = 0.12f;
+        std::vector<Ev> ev;
+        double t = 0.2;
+        for (int ty : { 6, 7, 8 })
+        {
+            p.type = ty;
+            scene (dir, std::string ("10_oikea_") + (ty == 6 ? "ruoka" : ty == 7 ? "harjaus" : "yksin"), p,
+                   notes ({ { 0.2, 0.6, 74, 0.8f }, { 1.8, 0.6, 72, 0.7f }, { 3.4, 0.6, 76, 0.9f } }), 5.0);
+        }
+        (void) t;
+    }
+    { // 11. vertailu: tyypillisin maukaisu omalla sävelkorkeudellaan (Vaihtelu 0)
+        EngineParams p;
+        p.holdMode = holdOnce; p.variation = 0.0f; p.room = 0.0f; p.transpose = 0;
+        for (int ty : { 6, 7, 8 })
+        {
+            p.type = ty;
+            const auto& vc = vocFor (ty, 0);
+            const int nn = (int) std::lround (vc.refNote);
+            scene (dir, std::string ("11_synteesi_") + (ty == 6 ? "ruoka" : ty == 7 ? "harjaus" : "yksin"), p,
+                   notes ({ { 0.1, 0.3, nn, 0.9f } }), vc.dur + 0.4);
+        }
+    }
     return 0;
 }

@@ -32,7 +32,7 @@ namespace id
 inline juce::StringArray typeNames()
 {
     juce::StringArray n;
-    for (auto& v : miau::vocalizations()) n.add (u8 (v.name));
+    for (auto& t : miau::types()) n.add (u8 (t.name));
     return n;
 }
 inline juce::StringArray holdNames() { return { "Kerta", u8 ("Pysäytä"), "Edestakaisin", "Luuppi" }; }
@@ -124,8 +124,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 }
 
 // Tehdaspresetit: nimi + muutokset oletuksiin (parametri, selväkielinen arvo).
-// Valintaparametrit ottavat indeksin. type: 0 Miau, 1 Mouru, 2 Trilli,
-// 3 Kehräys, 4 Sähinä, 5 Murina. holdMode: 0 Kerta, 1 Pysäytä,
+// Valintaparametrit ottavat indeksin. type: 0 Miau (oikeat kissat), 1 Mouru, 2 Trilli,
+// 3 Kehräys, 4 Sähinä, 5 Murina, 6 Ruokamiau, 7 Harjausmiau, 8 Yksinäinen miau, 9 Piirretty miau. holdMode: 0 Kerta, 1 Pysäytä,
 // 2 Edestakaisin, 3 Luuppi. gateMode: 0 Voimakkuus, 1 Suu, 2 Pilko, 3 Toisto.
 struct Preset
 {
@@ -137,6 +137,9 @@ inline const std::vector<Preset>& factoryPresets()
 {
     static const std::vector<Preset> presets {
         { "Kissa", { { "holdMode", 0 }, { "variation", 0.6f } } },
+        { "Ruokaa!", { { "type", 6 }, { "holdMode", 0 }, { "variation", 0.6f } } },
+        { "Harjattava kissa", { { "type", 7 }, { "holdMode", 0 }, { "variation", 0.6f }, { "room", 0.1f } } },
+        { "Yksinäinen kissa", { { "type", 8 }, { "holdMode", 0 }, { "variation", 0.6f }, { "room", 0.35f } } },
         { "Venyvä kissa", { { "holdLen", 1.5f }, { "stretch", 1.3f } } },
         { "Kissa muuttuu oudoksi", { { "holdLen", 1.5f }, { "weird", 1.0f }, { "weirdTime", 5.0f }, { "melt", 0.6f },
                                      { "variation", 0.3f }, { "room", 0.2f } } },
@@ -168,6 +171,7 @@ inline const std::vector<Preset>& factoryPresets()
                             { "variation", 0.0f }, { "holdLen", 1.5f } } },
         { "Putkikissa", { { "comb", 0.85f }, { "combTune", -12.0f }, { "formShift", -5.0f }, { "holdLen", 1.5f },
                           { "stretch", 1.8f }, { "room", 0.3f } } },
+        { "Piirroskissa", { { "type", 9 }, { "holdMode", 0 }, { "variation", 0.6f } } },
         { "Avaruuskissa", { { "type", 1 }, { "transpose", 8 }, { "weird", 0.8f }, { "weirdTime", 2.0f },
                             { "biphon", 0.5f }, { "scrubDepth", 0.4f }, { "scrubRate", 0.15f }, { "holdMode", 2 },
                             { "holdLen", 2.0f }, { "room", 0.5f } } },

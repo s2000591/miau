@@ -160,8 +160,13 @@ void TrajectoryView::paint (juce::Graphics& g)
     g.setColour (panel);
     g.fillRoundedRectangle (r, 8);
     auto plot = r.reduced (12, 10).withTrimmedTop (14);
-    const int type = juce::jlimit (0, 5, (int) apvts.getRawParameterValue (mi::id::type)->load());
-    const auto& vc = miau::vocalizations()[(size_t) type];
+    // soiva ääni näyttää oman varianttinsa, muuten tyypillisin
+    const float phNow = tele.playhead.load();
+    const int type = phNow >= 0 ? tele.type.load()
+                                : juce::jlimit (0, miau::numTypes - 1, (int) apvts.getRawParameterValue (mi::id::type)->load());
+    const int variant = phNow >= 0 ? tele.variant.load() : 0;
+    const auto& vc = miau::vocFor (type, variant);
+    const auto& td = miau::types()[(size_t) type];
     const float contour = apvts.getRawParameterValue (mi::id::contour)->load();
     const int hold = (int) apvts.getRawParameterValue (mi::id::holdMode)->load();
     const float hp = apvts.getRawParameterValue (mi::id::holdPos)->load();
@@ -169,7 +174,10 @@ void TrajectoryView::paint (juce::Graphics& g)
 
     g.setColour (amber);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    g.drawText (u8 ("LIIKERATA – ") + u8 (vc.name).toUpperCase(), r.reduced (10, 4).removeFromTop (14),
+    juce::String title = u8 ("LIIKERATA – ") + u8 (td.name);
+    if (td.real)
+        title += "  (oikea kissa " + juce::String (variant + 1) + "/" + juce::String (miau::variantCount (type)) + ")";
+    g.drawText (title, r.reduced (10, 4).removeFromTop (14),
                 juce::Justification::left);
     g.setColour (dim);
     g.setFont (juce::FontOptions (11.0f));
