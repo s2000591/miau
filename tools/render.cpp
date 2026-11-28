@@ -1,0 +1,138 @@
+// Demorenderöijä: soittaa moottorilla valmiita kohtauksia WAV-tiedostoiksi.
+// Ei tarvitse JUCEa:  g++ -O2 -std=c++17 tools/render.cpp -o render && ./render demos
+#include "../Source/Engine.h"
+#include "../Source/SafetyChain.h"
+#include <cstdio>
+#include <algorithm>
+#include <functional>
+#include <string>
+#include <tuple>
+
+using miau::EngineParams;
+
+struct Ev { double t; int note; float vel; bool on; };
+
+static void writeWav (const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr)
+{
+    FILE* f = std::fopen (path.c_str(), "wb");
+    if (! f) { std::printf ("ei voi kirjoittaa %s\n", path.c_str()); return; }
+    const uint32_t n = (uint32_t) L.size(), dataBytes = n * 4;
+    auto u32 = [f] (uint32_t v) { std::fwrite (&v, 4, 1, f); };
+    auto u16 = [f] (uint16_t v) { std::fwrite (&v, 2, 1, f); };
+    std::fwrite ("RIFF", 1, 4, f); u32 (36 + dataBytes); std::fwrite ("WAVEfmt ", 1, 8, f);
+    u32 (16); u16 (1); u16 (2); u32 ((uint32_t) sr); u32 ((uint32_t) sr * 4); u16 (4); u16 (16);
+    std::fwrite ("data", 1, 4, f); u32 (dataBytes);
+    for (uint32_t i = 0; i < n; ++i)
+    {
+        int16_t a = (int16_t) std::lround (miau::clampf (L[i], -1, 1) * 32767.0f);
+        int16_t b = (int16_t) std::lround (miau::clampf (R[i], -1, 1) * 32767.0f);
+        std::fwrite (&a, 2, 1, f); std::fwrite (&b, 2, 1, f);
+    }
+    std::fclose (f);
+}
+
+// automate: kutsutaan 64 näytteen välein (aika sekunteina), voi muuttaa parametreja
+static void scene (const std::string& dir, const std::string& name, EngineParams p, std::vector<Ev> ev, double len,
+                   double bpm = 140, std::function<void (double, EngineParams&)> automate = nullptr)
+{
+    const int sr = 48000;
+    miau::Engine e;
+    kh::SafetyChain safety;
+    e.prepare (sr);
+    safety.prepare (sr);
+    e.setParams (p);
+    const int total = (int) (len * sr);
+    std::vector<float> L ((size_t) total, 0.0f), R ((size_t) total, 0.0f);
+    size_t ei = 0;
+    double ppq = 0;
+    for (int pos = 0; pos < total; pos += 64)
+    {
+        const int blk = std::min (64, total - pos);
+        const double t = pos / (double) sr;
+        if (automate) { automate (t, p); e.setParams (p); }
+        e.setTransport (bpm, ppq, true);
+        while (ei < ev.size() && ev[ei].t <= t)
+        {
+            if (ev[ei].on) e.noteOn (ev[ei].note, ev[ei].vel);
+            else e.noteOff (ev[ei].note);
+            ++ei;
+        }
+        e.render (&L[(size_t) pos], &R[(size_t) pos], blk);
+        ppq += blk / (double) sr * bpm / 60.0;
+    }
+    safety.process (L.data(), R.data(), total);
+    float peak = 0;
+    double rms = 0;
+    for (int i = 0; i < total; ++i) { peak = std::max (peak, std::abs (L[(size_t) i])); rms += (double) L[(size_t) i] * L[(size_t) i]; }
+    std::printf ("%-34s huippu %.3f  rms %.4f\n", name.c_str(), peak, std::sqrt (rms / total));
+    writeWav (dir + "/" + name + ".wav", L, R, sr);
+}
+
+static std::vector<Ev> notes (std::initializer_list<std::tuple<double, double, int, float>> l)
+{
+    std::vector<Ev> v;
+    for (auto& [t, d, n, vel] : l) { v.push_back ({ t, n, vel, true }); v.push_back ({ t + d, n, 0, false }); }
+    std::sort (v.begin(), v.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t; });
+    return v;
+}
+
+int main (int argc, char** argv)
+{
+    const std::string dir = argc > 1 ? argv[1] : ".";
+    using namespace miau;
+
+    { // 1. realistinen maukaisu, kolme erilaista
+        EngineParams p;
+        p.type = 0; p.holdMode = holdOnce; p.variation = 0.6f; p.room = 0.12f;
+        scene (dir, "01_miau_realistinen", p, notes ({ { 0.2, 0.5, 74, 0.8f }, { 1.4, 0.5, 72, 0.6f }, { 2.5, 0.5, 76, 1.0f } }), 3.8);
+    }
+    { // 2. pidetty maukaisu venyy ja muuttuu oudoksi
+        EngineParams p;
+        p.type = 0; p.holdMode = holdPingPong; p.holdLen = 1.5f; p.variation = 0.3f;
+        p.weird = 1.0f; p.weirdTime = 5.0f; p.melt = 0.6f; p.room = 0.2f;
+        scene (dir, "02_miau_venyy_ja_oudostuu", p, notes ({ { 0.1, 6.5, 74, 0.9f } }), 8.0);
+    }
+    { // 3. trancegate suu-tilassa: kissa "laulaa" 16-osia, 140 BPM
+        EngineParams p;
+        p.type = 0; p.holdMode = holdPingPong; p.stretch = 2.0f; p.holdLen = 2.0f;
+        p.gateOn = true; p.gateMode = gateMouth; p.gateLen = 0.55f; p.gateSmooth = 0.25f;
+        p.weird = 0.35f; p.weirdTime = 6; p.room = 0.15f; p.quant = 0.6f; p.scale = 4;
+        const double bar = 60.0 / 140 * 4;
+        scene (dir, "03_miau_trancegate", p,
+               notes ({ { 0.0, bar * 2 - 0.05, 74, 0.9f }, { bar * 2, bar - 0.05, 77, 0.9f }, { bar * 3, bar - 0.05, 72, 0.9f } }),
+               bar * 4 + 0.6);
+    }
+    { // 4. toisto-gate: jokainen askel on oma pieni miau
+        EngineParams p;
+        p.type = 0; p.stretch = 0.28f; p.variation = 0.8f;
+        p.gateOn = true; p.gateMode = gateRetrig; p.gateLen = 0.9f; p.gateSmooth = 0.15f;
+        bool pat[16] = { 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1 };
+        for (int i = 0; i < 16; ++i) p.steps[i] = pat[i];
+        p.room = 0.12f;
+        const double bar = 60.0 / 140 * 4;
+        scene (dir, "04_miau_tavuina", p, notes ({ { 0.0, bar * 2, 74, 0.8f }, { bar * 2, bar * 2, 79, 0.8f } }), bar * 4 + 0.4);
+    }
+    { // 5. mouruaminen, joka vähitellen sekoaa
+        EngineParams p;
+        p.type = 1; p.holdMode = holdOnce; p.variation = 0.4f; p.room = 0.2f; p.stretch = 1.3f;
+        scene (dir, "05_mouru", p, notes ({ { 0.1, 3.0, 70, 0.9f } }), 4.2);
+    }
+    { // 6. kehräys
+        EngineParams p;
+        p.type = 3; p.holdMode = holdLoop; p.room = 0.08f; p.variation = 0.3f;
+        scene (dir, "06_kehrays", p, notes ({ { 0.05, 6.0, 57, 0.8f } }), 7.0);
+    }
+    { // 7. sähinä + murina
+        EngineParams p;
+        p.type = 4; p.holdMode = holdOnce; p.room = 0.1f;
+        scene (dir, "07_sahina", p, notes ({ { 0.1, 1.0, 72, 1.0f } }), 1.8);
+        p.type = 5; p.holdMode = holdPingPong;
+        scene (dir, "08_murina", p, notes ({ { 0.1, 3.0, 50, 0.9f } }), 4.0);
+    }
+    { // 9. trilli + kissakuoro
+        EngineParams p;
+        p.type = 2; p.variation = 0.7f; p.room = 0.12f;
+        scene (dir, "09_trilli", p, notes ({ { 0.1, 0.3, 72, 0.8f }, { 0.7, 0.3, 74, 0.8f }, { 1.2, 0.3, 76, 0.9f } }), 2.0);
+    }
+    return 0;
+}

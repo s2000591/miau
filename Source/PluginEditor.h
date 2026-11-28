@@ -1,0 +1,124 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "PluginProcessor.h"
+
+class MiauLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    MiauLookAndFeel();
+    void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float startAngle,
+                           float endAngle, juce::Slider&) override;
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
+};
+
+// Säädin: nuppi + nimi + arvo, kiinnitetty parametriin, tooltip
+class Knob : public juce::Component
+{
+public:
+    Knob (juce::AudioProcessorValueTreeState& s, const char* pid, const juce::String& caption, const juce::String& tip);
+    void resized() override;
+
+private:
+    juce::Slider slider;
+    juce::Label label;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
+};
+
+class Choice : public juce::Component
+{
+public:
+    Choice (juce::AudioProcessorValueTreeState& s, const char* pid, const juce::String& caption, const juce::String& tip,
+            int width = 120);
+    void resized() override;
+    const int preferredWidth;
+
+private:
+    juce::ComboBox box;
+    juce::Label label;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> att;
+};
+
+class Toggle : public juce::Component
+{
+public:
+    Toggle (juce::AudioProcessorValueTreeState& s, const char* pid, const juce::String& caption, const juce::String& tip);
+    void resized() override;
+
+private:
+    juce::ToggleButton button;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
+};
+
+// Otsikollinen osio, joka asettelee lapsensa riviin (tarvittaessa usealle riville)
+class Section : public juce::Component
+{
+public:
+    explicit Section (const juce::String& t) : title (t) {}
+    template <typename C> C& add (std::unique_ptr<C> c, int width = 66)
+    {
+        auto& ref = *c;
+        addAndMakeVisible (ref);
+        items.push_back ({ std::move (c), width });
+        return ref;
+    }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    juce::String title;
+    struct Item { std::unique_ptr<juce::Component> c; int width; };
+    std::vector<Item> items;
+};
+
+// Liikeradan näyttö: sävelkaari, F1/F2, voimakkuus, pitoalue ja toistopää
+class TrajectoryView : public juce::Component
+{
+public:
+    TrajectoryView (juce::AudioProcessorValueTreeState& s, miau::Telemetry& t) : apvts (s), tele (t) {}
+    void paint (juce::Graphics&) override;
+
+private:
+    juce::AudioProcessorValueTreeState& apvts;
+    miau::Telemetry& tele;
+};
+
+// Gate-askeleet: 16 nappia, soiva askel korostettuna
+class StepRow : public juce::Component
+{
+public:
+    StepRow (juce::AudioProcessorValueTreeState& s, miau::Telemetry& t);
+    void resized() override;
+    void paintOverChildren (juce::Graphics&) override;
+    void poll();
+
+private:
+    juce::AudioProcessorValueTreeState& apvts;
+    miau::Telemetry& tele;
+    juce::TextButton buttons[16];
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> atts[16];
+    int shownStep = -1;
+};
+
+class MiauEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit MiauEditor (MiauProcessor&);
+    ~MiauEditor() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void timerCallback() override;
+
+    MiauProcessor& proc;
+    MiauLookAndFeel lnf;
+    juce::TooltipWindow tooltips { this, 600 };
+    juce::ComboBox presetBox;
+    juce::Label hint;
+    TrajectoryView trajectory;
+    Section voice { u8 ("ÄÄNTELY") }, time { "AIKA" }, weird { "OUTOUS" }, gate { "TRANCEGATE" }, out { "ULOS" };
+    StepRow steps;
+    static juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MiauEditor)
+};
