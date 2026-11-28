@@ -8,8 +8,9 @@ tyypillistä maukaisua: sävelkaaret ja voimakkuuskäyrät ryhmitellään
 k-means-menetelmällä, ja jokaisesta ryhmästä valitaan sen keskeisin OIKEA
 maukaisu (medoidi). Sen liikerata harvennetaan avainkehyksiksi.
 
-Huom: aineisto on 8 kHz, joten F3:a ei voi mitata (Nyquist 4 kHz) ja
-F1/F2-arviot ovat korkealla äänellä suuntaa-antavia. Sävelkaari, kesto,
+Huom: aineisto on 8 kHz, joten 4 kHz:n yläpuolta ei voi mitata. Formantit
+arvioidaan harmonisten voimakkuuksista (LPC ei toimi näin korkealla äänellä),
+joten ne ovat harmonisten välein "porrastettuja" mutta oikeassa paikassa. Sävelkaari, kesto,
 voimakkuus ja soinnillisuus ovat luotettavia.
 
 Aineisto: CatMeows, https://zenodo.org/records/4008297 (CC-BY-NC-4.0)
@@ -35,24 +36,37 @@ N = 100
 CONTEXTS = {"B": "harjaus", "F": "ruoka", "I": "yksin"}
 
 
-def lpc_formants(fr, order=10):
-    if np.sqrt(np.mean(fr ** 2)) < 1e-3:
-        return [np.nan] * 2
-    fr = np.append(fr[0], fr[1:] - 0.9 * fr[:-1]) * np.hamming(len(fr))
-    try:
-        a = librosa.lpc(fr, order=order)
-    except Exception:
-        return [np.nan] * 2
-    c = []
-    for r in np.roots(a):
-        if np.imag(r) <= 0:
-            continue
-        f = np.angle(r) * SR / (2 * np.pi)
-        bw = -np.log(abs(r)) * SR / np.pi
-        if 250 < f < 3800 and bw < 500:
-            c.append(f)
-    c.sort()
-    return (c + [np.nan] * 2)[:2]
+def harmonic_formants(frame, f0):
+    """Formantit harmonisten voimakkuuksista: korkealla äänellä (kissa ~600 Hz)
+    harmonisia on 4 kHz:iin asti vain muutama, eikä LPC toimi. Harmonisten
+    dB-arvot interpoloidaan verhokäyräksi, ja sen kolme voimakkainta huippua
+    (paraabeli-interpoloituna) ovat F1–F3. Palauttaa (taajuudet, dB)."""
+    if not np.isfinite(f0) or np.sqrt(np.mean(frame ** 2)) < 1e-3:
+        return [np.nan] * 3, [np.nan] * 3
+    spec = np.abs(np.fft.rfft(frame * np.hanning(len(frame)), 2048))
+    fr = np.fft.rfftfreq(2048, 1 / SR)
+    ks = np.arange(1, int(3900 // f0) + 1)
+    amps = []
+    for k in ks:
+        m = (fr > k * f0 * 0.93) & (fr < k * f0 * 1.07)
+        amps.append(20 * np.log10(spec[m].max() + 1e-9) if m.any() else -120)
+    amps = np.array(amps)
+    hf = ks * f0
+    grid = np.linspace(300, 3900, 361)
+    env = np.interp(grid, hf, amps, left=amps[0] - 12, right=amps[-1] - 12)
+    # paikalliset huiput, voimakkain ensin
+    pk = [i for i in range(1, len(env) - 1) if env[i] >= env[i - 1] and env[i] > env[i + 1]]
+    pk = sorted(pk, key=lambda i: -env[i])
+    chosen = []
+    for i in pk:
+        if all(abs(grid[i] - grid[j]) > 450 for j in chosen):
+            chosen.append(i)
+        if len(chosen) == 3:
+            break
+    chosen.sort()
+    fs = [grid[i] for i in chosen] + [np.nan] * (3 - len(chosen))
+    ds = [env[i] for i in chosen] + [np.nan] * (3 - len(chosen))
+    return fs, ds
 
 
 def analyse(path):
@@ -64,15 +78,18 @@ def analyse(path):
     rms = librosa.feature.rms(y=y, frame_length=512, hop_length=HOP)[0]
     n = min(len(f0), len(rms))
     frames = librosa.util.frame(np.pad(y, 256), frame_length=512, hop_length=HOP).T[:n]
-    F = np.array([lpc_formants(f) for f in frames])
-    for i in range(2):
-        col = F[:, i]
-        ok = np.isfinite(col)
-        if ok.sum() > 9:
-            col[ok] = medfilt(col[ok], 9)
     f0, vp, rms = f0[:n], vp[:n], rms[:n]
     if np.isfinite(f0).sum() < 5:
         return None
+    est = [harmonic_formants(frames[i], f0[i]) for i in range(n)]
+    F = np.array([e[0] for e in est], float)
+    D = np.array([e[1] for e in est], float)
+    for M in (F, D):
+        for i in range(3):
+            col = M[:, i]
+            ok = np.isfinite(col)
+            if ok.sum() > 7:
+                col[ok] = medfilt(col[ok], 7)
     # rajataan soinnilliseen osaan (+50 ms): äänitteiden alussa ja lopussa on
     # usein pelkkää taustakohinaa, joka muuten venyttäisi liikerataa
     floor = np.percentile(rms, 10)
@@ -80,7 +97,7 @@ def analyse(path):
     if len(voiced_idx) < 5:
         return None
     a0, a1 = max(0, voiced_idx[0] - 5), min(n, voiced_idx[-1] + 6)
-    f0, vp, rms, F = f0[a0:a1], vp[a0:a1], rms[a0:a1], F[a0:a1]
+    f0, vp, rms, F, D = f0[a0:a1], vp[a0:a1], rms[a0:a1], F[a0:a1], D[a0:a1]
     n = a1 - a0
     rms = np.clip(rms - floor, 0, None)
     y = y[a0 * HOP: a1 * HOP]
@@ -93,8 +110,10 @@ def analyse(path):
         return np.interp(tt, t[ok], v[ok]) if ok.sum() >= 2 else np.full(N, np.nan)
 
     voiced = float(np.mean(np.isfinite(f0)))
-    return dict(dur=len(y) / SR, med=med, voiced=voiced, pitch=norm(12 * np.log2(f0 / med)), f1=norm(F[:, 0]),
-                f2=norm(F[:, 1]), amp=norm(rms / (rms.max() + 1e-9)), unvoiced=norm(1 - np.nan_to_num(vp)))
+    return dict(dur=len(y) / SR, med=med, voiced=voiced, pitch=norm(12 * np.log2(f0 / med)),
+                f1=norm(F[:, 0]), f2=norm(F[:, 1]), f3=norm(F[:, 2]),
+                d1=norm(D[:, 0]), d2=norm(D[:, 1]), d3=norm(D[:, 2]),
+                amp=norm(rms / (rms.max() + 1e-9)), unvoiced=norm(1 - np.nan_to_num(vp)))
 
 
 def rdp(points, eps):
@@ -176,12 +195,16 @@ def main():
             k = ks[j]
             r = data[k]
             p = "%s%d" % (code.lower(), rank)
-            # LPC lukittuu korkealla äänellä helposti perustaajuuteen: F1 vähintään
-            # 1.6 × mediaanisävel (keskispektrin mukaan kissan F1 on 0.8–1.3 kHz)
-            f1 = np.clip(smooth(np.nan_to_num(r["f1"], nan=900.0)), max(600, 1.6 * r["med"]), 1500)
-            f2 = np.clip(smooth(np.nan_to_num(r["f2"], nan=1600.0)), 1000, 3200)
-            f2 = np.maximum(f2, f1 + 500)
-            f3 = np.maximum(f2 + 1300, 3700)
+            f1 = np.clip(smooth(np.nan_to_num(r["f1"], nan=900.0)), 400, 2000)
+            f2 = np.clip(smooth(np.nan_to_num(r["f2"], nan=1800.0)), 900, 3500)
+            f3 = np.clip(smooth(np.nan_to_num(r["f3"], nan=3000.0)), 1500, 3900)
+            f2 = np.maximum(f2, f1 + 350)
+            f3 = np.maximum(f3, f2 + 350)
+            # formanttien voimakkuudet (lineaarinen, suurin kehyksittäin = 1)
+            D = np.vstack([np.nan_to_num(r[k], nan=-40.0) for k in ("d1", "d2", "d3")])
+            D = D - D.max(axis=0, keepdims=True)
+            G = 10 ** (np.clip(D, -30, 0) / 20)
+            g1, g2, g3 = (np.clip(smooth(G[i], 7), 0.03, 1) for i in range(3))
             amp = np.clip(smooth(r["amp"], 5), 0, 1)
             amp[0] = amp[-1] = 0.0
             # suu: kiinni hiljaisissa päissä, auki voimakkaimmillaan
@@ -192,7 +215,10 @@ def main():
             out.append(keys(p + "Pitch", np.nan_to_num(smooth(r["pitch"], 5)), 0.25, 1.0))
             out.append(keys(p + "F1", f1, 0.04, 1000.0))
             out.append(keys(p + "F2", f2, 0.04, 1000.0))
-            out.append(keys(p + "F3", f3, 0.05, 1000.0))
+            out.append(keys(p + "F3", f3, 0.04, 1000.0))
+            out.append(keys(p + "G1", g1, 0.05))
+            out.append(keys(p + "G2", g2, 0.05))
+            out.append(keys(p + "G3", g3, 0.05))
             out.append(keys(p + "Amp", amp, 0.03))
             out.append(keys(p + "Mouth", mouth, 0.04))
             out.append(keys(p + "Breath", breath, 0.04))
@@ -208,12 +234,12 @@ def main():
             entries.append((code, p, r["dur"], 69 + 12 * np.log2(r["med"] / 440), hold_c, hold_len, name))
         out.append("")
     out.append("// tilanne (B/F/I), kesto, mediaanisävel (MIDI), pitoalueen keskikohta ja leveys")
-    out.append("struct Variant { char context; float dur, refNote, holdPos, holdLen; Track pitch, f1, f2, f3, amp, mouth, breath; };")
+    out.append("struct Variant { char context; float dur, refNote, holdPos, holdLen; Track pitch, f1, f2, f3, amp, mouth, breath, g1, g2, g3; };")
     out.append("inline const Variant variants[] = {")
     for code, p, dur, note, hc, hl, name in entries:
         out.append("    { '%s', %.3ff, %.2ff, %.3ff, %.3ff, track (%sPitch), track (%sF1), track (%sF2), track (%sF3), "
-                   "track (%sAmp), track (%sMouth), track (%sBreath) }, // %s"
-                   % (code, dur, note, hc, hl, p, p, p, p, p, p, p, name))
+                   "track (%sAmp), track (%sMouth), track (%sBreath), track (%sG1), track (%sG2), track (%sG3) }, // %s"
+                   % (code, dur, note, hc, hl, p, p, p, p, p, p, p, p, p, p, name))
     out.append("};")
     out.append("inline constexpr int numVariants = %d;" % len(entries))
     out.append("} // namespace miau::real")

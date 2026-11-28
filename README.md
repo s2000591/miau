@@ -82,9 +82,13 @@ Kissa · Ruokaa! · Harjattava kissa · Yksinäinen kissa · Venyvä kissa · Ki
 
 Jokainen nuotti arpoo yhden maukaisun. **Vaihtelu 0** soittaa aina tyypillisimmän. Suurella Vaihtelulla myös kissan oma sävelkorkeus vaikuttaa hieman.
 
+**Formantit** mitataan harmonisten voimakkuuksista (LPC ei toimi näin korkealla äänellä), ja myös formanttien voimakkuudet tallennetaan. Näin esimerkiksi ruokamaukaisun kirkas "nj"-alku (F2 noin 2,5–3 kHz) säilyy.
+
+**Käheys**: jaksojen välinen epäsäännöllisyys (jitter, shimmer), nopea satunnainen sävelhuojunta ja glottiksen tahdissa sykkivä henkäyskohina. **Pehmeä alku** (15 ms) ja kohinan kulku aina formanttien kautta poistavat alun napsahduksen. 4 kHz:n yläpuolella harmoniset hiipuvat ja kohina korvaa ne.
+
 **Äänenväri on kalibroitu aineistoon.** Ensimmäinen versio käytti ihmisen puhesyntetisaattorista tuttua alipäästökaskadia. Kun keskispektriä verrattiin aineistoon, synteesi osoittautui 2–3 kHz:n alueella lähes 40 dB liian tummaksi. Nyt formantit ovat rinnakkaisia kaistanpäästöjä, ja perustaajuutta heikennetään. Oktaavikaistoittain spektrin muoto vastaa oikeita maukaisuja 0,6–3,8 kHz:n alueella muutaman dB:n tarkkuudella.
 
-Rajoitukset: aineisto on 8 kHz:n näytetaajuudella, joten yli 4 kHz:n alueesta ei ole mittausta. Lisäksi F1/F2-arviot ovat korkealla äänellä suuntaa-antavia. Mouru, trilli, kehräys, sähinä ja murina ovat yhä käsin piirrettyjä, ja vanha käsin piirretty maukaisu on tallessa nimellä **Piirretty miau**.
+Rajoitukset: aineisto on 8 kHz:n näytetaajuudella, joten yli 4 kHz:n alueesta ei ole mittausta. Lisäksi formantit ovat harmonisten välein porrastettuja arvioita. Mouru, trilli, kehräys, sähinä ja murina ovat yhä käsin piirrettyjä, ja vanha käsin piirretty maukaisu on tallessa nimellä **Piirretty miau**.
 
 ```
 pip install librosa numpy scipy
@@ -105,7 +109,7 @@ JUCE haetaan automaattisesti.
 
 - **Testi**: `cmake -B build -DMI_BUILD_TESTS=ON` ja sen jälkeen `RenderTest`. Testi soittaa jokaisen presetin pluginin läpi, tarkistaa NaN-arvot ja hiljaisuuden ja tallentaa halutessa kuvan käyttöliittymästä (`RenderTest kuva.png`).
 - **Demot ilman JUCEa**: `g++ -O2 -std=c++17 tools/render.cpp -o render && ./render demot` tekee demokappaleet WAV-tiedostoiksi.
-- **pluginval**: VST3 läpäisee tiukimman tason 10 (28.11.2026, v0.2.0, Linux-käännös).
+- **pluginval**: VST3 läpäisee tiukimman tason 10 (28.11.2026, v0.2.1, Linux-käännös).
 - **Uusi versio**: nosta versiota `CMakeLists.txt`:ssä. Mainin build tekee silloin GitHub-julkaisun automaattisesti.
 
 JUCE on lisensoitu AGPLv3:lla tai JUCEn omalla lisenssillä. Henkilökohtaiseen käyttöön tämä ei vaadi mitään erityistä.
