@@ -4,6 +4,7 @@
 #include "Params.h"
 #include "SafetyChain.h"
 #include "TextMeow.h"
+#include "Morph.h"
 
 class MiauProcessor : public juce::AudioProcessor,
                       private juce::AudioProcessorValueTreeState::Listener,
@@ -46,8 +47,25 @@ public:
     juce::String getMeowText() const { return apvts.state.getProperty ("meowText", "").toString(); }
     const miau::Vocalization* writtenVoc() const { return written.load(); }
 
+    // Morph-lokerot A, B, C: kukin on tilannekuva kaikista säätimistä (paitsi morph-säätimet).
+    // Tallentuvat projektin mukana (ValueTree-lapsi MORPH).
+    static constexpr int numSlots = 3;
+    void storeSlotFromCurrent (int slot);
+    void loadPresetToSlot (int slot, int presetIndex);
+    void applySlotToKnobs (int slot);   // lokero säätimiin ja Morph pois, jotta muokkaus kuuluu
+    juce::String slotName (int slot) const;
+
 private:
     miau::EngineParams readParams() const;
+    static miau::EngineParams paramsFrom (const std::function<float (const char*)>& get);
+    juce::ValueTree slotTree (int slot);
+    void writeSlot (int slot, const juce::String& name, const std::function<float (const juce::String&)>& value);
+    void ensureSlots();
+    void rebuildSlotCache();
+
+    juce::SpinLock slotLock;
+    miau::EngineParams slotParams[numSlots];   // viestisäie kirjoittaa (lukko)
+    miau::EngineParams slotAudio[numSlots];    // äänisäikeen kopio
     float p (const char* pid) const { return apvts.getRawParameterValue (pid)->load(); }
 
     void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }

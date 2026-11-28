@@ -22,11 +22,13 @@ namespace id
     // TRANCEGATE
     inline constexpr auto gateOn = "gateOn", gateMode = "gateMode", gateRate = "gateRate", gateLen = "gateLen",
                           gateSmooth = "gateSmooth", gateDepth = "gateDepth", gateSwing = "gateSwing",
-                          gateSteps = "gateSteps";
+                          gateSteps = "gateSteps", gateRise = "gateRise";
     inline const char* const step[16] = { "gs0", "gs1", "gs2", "gs3", "gs4", "gs5", "gs6", "gs7",
                                           "gs8", "gs9", "gs10", "gs11", "gs12", "gs13", "gs14", "gs15" };
     // ULOS
     inline constexpr auto room = "room", volume = "volume", mono = "mono", glide = "glide";
+    // MORPH (eivät tallennu lokeroihin)
+    inline constexpr auto morphOn = "morphOn", morph = "morph", morphCount = "morphCount";
 }
 
 inline juce::StringArray typeNames()
@@ -114,6 +116,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     fl (id::gateDepth, "Gate-syvyys", 0, 1, 1);
     fl (id::gateSwing, "Swing", 0, 1, 0);
     in (id::gateSteps, "Askelia", 2, 16, 16);
+    fl (id::gateRise, "Gate-nousu", 0, 16, 0, 2.0f, "s");
     for (int i = 0; i < 16; ++i)
         bo (id::step[i], (juce::String ("Askel ") + juce::String (i + 1)).toRawUTF8(), defaultSteps[i]);
 
@@ -121,6 +124,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     fl (id::volume, "Voimakkuus", -36, 6, -3, -1.0f, "dB");
     bo (id::mono, "Yksi kissa", false);
     fl (id::glide, "Liuku", 0, 1, 0.08f, 0.15f, "s");
+
+    bo (id::morphOn, "Morph", false);
+    fl (id::morph, "Morph-asento", 0, 1, 0);
+    ch (id::morphCount, "Morph-lokerot", { u8 ("A–B"), u8 ("A–B–C") }, 1);
     return { v.begin(), v.end() };
 }
 
@@ -134,6 +141,14 @@ struct Preset
     std::vector<std::pair<const char*, float>> values;
     const char* text = ""; // kirjoitettu maukaisu (tyhjä = pois)
 };
+
+inline bool isMorphParam (const juce::String& pid)
+{
+    return pid == id::morphOn || pid == id::morph || pid == id::morphCount;
+}
+
+// Morph-lokeroiden oletukset uudessa instanssissa (tehdaspresettien nimet)
+inline const char* const defaultSlotPresets[3] = { "Kissa", "Trancekissa", "Avaruuskissa" };
 
 inline const std::vector<Preset>& factoryPresets()
 {

@@ -75,12 +75,30 @@ F1–F3 kaskadina + F4/F5 rinnakkain ─> kampa ─> tasonhallinta ─> suu (m-s
 | TRANCEGATE | GATE | Päälle/pois. Tahti seuraa isännän tempoa ja paikkaa |
 | | Tila | **Voimakkuus**: tavallinen gate. **Suu**: suu sulkeutuu askelten välissä. **Pilko**: toistopää etenee vain gaten ollessa auki, joten yksi maukaisu pilkkoutuu tahdin mitalle. **Toisto**: jokainen askel aloittaa oman pienen maukaisun |
 | | Tahti, Pituus, Pehmeys, Syvyys, Swing, Askelia | Kuten trancegatessa yleensä. Kuvio näytön alareunassa, soiva askel korostettuna |
+| | Nousu | Gate-nousu: gate tulee mukaan pehmeästi nuotin alusta, nousuaika 0–16 s (0 = heti). Toisto-tilassa tavuja alkaa tulla vähitellen tiheämmin. Yksi kissa -legatossa nousu jatkuu, eikä se ala alusta |
 | ULOS | Huone | Pieni huonekaiku |
 | | Voimakk. | Lopuksi aina kuulon turvaketju (NaN-vahti, DC-esto, limitteri −1 dBFS) |
 | | 1 KISSA | Mono. Legato-soitossa liikerata ei ala alusta, vain sävel liukuu, joten mourulla voi soittaa melodian. Pois päältä = kissakuoro, 8 ääntä |
 | | Liuku | Liukuaika |
 
 Kaikissa säätimissä on tooltip.
+
+## Morph
+
+Morph liukuu kahden (A–B) tai kolmen (A–B–C) **lokeron** välillä yhdellä säätimellä, jota voi automatisoida. Lokeroon valitaan tehdaspresetti tai **Tallenna nykyiset säädöt tähän**. Lokerot tallentuvat projektin mukana.
+
+Kun Morph on päällä, ääni tulee lokeroista eivätkä muut säätimet vaikuta, paitsi Voimakkuus. Lokeron muokkaus: **→ säätimiin** lataa lokeron säätimiin ja laittaa Morphin pois, jotta muokkaukset kuuluvat. Kun ääni on valmis, valitse lokerosta *Tallenna nykyiset säädöt tähän* ja laita Morph takaisin päälle.
+
+Miten liukuminen toimii:
+- **Jatkuvat säätimet** liukuvat tasaisesti. Venytys, Koko ja Pitoalue liukuvat suhteessa (geometrisesti), joten 0.3× → 3× kuulostaa tasaiselta.
+- **Ääntelyt sekoittuvat.** Lokeroiden liikeradat (sävelkaari, formantit, voimakkuus, suu…) yhdistetään samassa ajassa, ja formantit sekoitetaan logaritmisesti. Miau voi siis muuttua vähitellen mouruksi. Kehräys sekoittuu vain kehräyksen kanssa, ja muihin se vaihtuu puolivälissä.
+- **Transponointi** liukuu, mutta pysyy aina puolisävelaskelissa, joten ääni pysyy vireessä.
+- **Valinnat** (Pito, Gate-tila, Tahti, Askelia, Asteikko, 1 KISSA) vaihtuvat puolivälissä.
+- **Gate-askeleet** vaihtuvat yksi kerrallaan eri kohdissa, joten kuvio muuttuu vähitellen.
+- Jos gate on päällä vain toisessa lokerossa, gate häivytetään syvyyden kautta.
+- Kirjoitettu maukaisu (Kirjoita-kenttä) ei ole lokerokohtainen. Jos teksti on kirjoitettu, sitä käytetään kaikissa lokeroissa.
+
+Uuden instanssin lokerot ovat aluksi Kissa, Trancekissa ja Avaruuskissa.
 
 ## Tehdaspresetit
 

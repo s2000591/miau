@@ -290,10 +290,126 @@ void StepRow::paintOverChildren (juce::Graphics& g)
 }
 
 // ---------------------------------------------------------------------------
+MorphPanel::MorphPanel (MiauProcessor& p)
+    : proc (p),
+      onButton (p.apvts, mi::id::morphOn, "MORPH",
+                u8 ("Morph päälle: ääni liukuu lokeroiden A, B (ja C) välillä Morph-säätimellä. Päällä ollessa "
+                    "muut säätimet eivät vaikuta ääneen (paitsi Voimakkuus) – ääni tulee lokeroista.")),
+      countBox (p.apvts, mi::id::morphCount, u8 ("Lokerot"), u8 ("Morph kahden (A–B) tai kolmen (A–B–C) lokeron välillä."), 86)
+{
+    addAndMakeVisible (onButton);
+    addAndMakeVisible (countBox);
+    slider.setSliderStyle (juce::Slider::LinearHorizontal);
+    slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    slider.setColour (juce::Slider::trackColourId, amber);
+    slider.setColour (juce::Slider::backgroundColourId, line.brighter (0.2f));
+    slider.setColour (juce::Slider::thumbColourId, text);
+    slider.setTooltip (u8 ("Morph-asento. Automatisoi tätä: jatkuvat säätimet liukuvat, valinnat (Pito, Gate-tila, Tahti, Asteikko) "
+                           "vaihtuvat puolivälissä, gate-askeleet vaihtuvat yksi kerrallaan ja ääntelyjen liikeradat sekoittuvat "
+                           "(miau voi muuttua mouruksi). Transponointi pysyy puolisävelaskelissa."));
+    addAndMakeVisible (slider);
+    sliderAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, mi::id::morph, slider);
+
+    for (int k = 0; k < MiauProcessor::numSlots; ++k)
+    {
+        auto& sl = slots[k];
+        sl.letter.setText (juce::String::charToString ((juce::juce_wchar) ('A' + k)), juce::dontSendNotification);
+        sl.letter.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+        sl.letter.setColour (juce::Label::textColourId, amber);
+        sl.letter.setJustificationType (juce::Justification::centred);
+        sl.box.addItem (u8 ("Tallenna nykyiset säädöt tähän"), 1);
+        sl.box.addSeparator();
+        sl.box.addSectionHeading ("Tehdaspresetti lokeroon");
+        for (int i = 0; i < p.getNumPrograms(); ++i) sl.box.addItem (p.getProgramName (i), 100 + i);
+        sl.box.setTooltip (u8 ("Lokero: valitse tehdaspresetti tai tallenna nykyiset säädöt. Lokero tallentuu projektin mukana."));
+        sl.box.onChange = [this, k]
+        {
+            auto& b = slots[k].box;
+            const int id = b.getSelectedId();
+            if (id == 1) proc.storeSlotFromCurrent (k);
+            else if (id >= 100) proc.loadPresetToSlot (k, id - 100);
+            b.setSelectedId (0, juce::dontSendNotification);
+            shownNames[k] = {};
+            poll();
+        };
+        sl.load.setTooltip (u8 ("Lataa lokeron säädöt säätimiin muokattavaksi (Morph menee pois päältä, jotta muokkaus kuuluu). "
+                                "Kun ääni on valmis, valitse lokerosta \"Tallenna nykyiset säädöt tähän\" ja laita Morph takaisin."));
+        sl.load.onClick = [this, k] { proc.applySlotToKnobs (k); };
+        addAndMakeVisible (sl.letter);
+        addAndMakeVisible (sl.box);
+        addAndMakeVisible (sl.load);
+    }
+    poll();
+}
+
+void MorphPanel::poll()
+{
+    const bool on = proc.apvts.getRawParameterValue (mi::id::morphOn)->load() > 0.5f;
+    const int count = (int) proc.apvts.getRawParameterValue (mi::id::morphCount)->load() + 2;
+    for (int k = 0; k < MiauProcessor::numSlots; ++k)
+    {
+        const auto n = proc.slotName (k);
+        if (n != shownNames[k]) { shownNames[k] = n; slots[k].box.setTextWhenNothingSelected (n); slots[k].box.repaint(); }
+        const float a = k < count ? 1.0f : 0.35f;
+        slots[k].box.setAlpha (a); slots[k].letter.setAlpha (a); slots[k].load.setAlpha (a);
+    }
+    slider.setAlpha (on ? 1.0f : 0.5f);
+    if (on != shownOn || count != shownCount) { shownOn = on; shownCount = count; repaint(); }
+}
+
+void MorphPanel::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (panel);
+    g.fillRoundedRectangle (r, 8);
+    g.setColour (amber);
+    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    g.drawText ("MORPH", r.reduced (10, 4).removeFromTop (14), juce::Justification::left);
+    if (shownOn)
+    {
+        g.setColour (pink);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (u8 ("päällä: ääni tulee lokeroista"), r.reduced (10, 4).removeFromTop (14).withTrimmedLeft (60),
+                    juce::Justification::left);
+    }
+    // A, B, (C) liukusäätimen alle
+    const auto sb = slider.getBounds().toFloat();
+    g.setColour (dim);
+    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    const int n = juce::jmax (2, shownCount);
+    for (int k = 0; k < n; ++k)
+    {
+        const float x = sb.getX() + 10 + (sb.getWidth() - 20) * (float) k / (float) (n - 1);
+        g.drawText (juce::String::charToString ((juce::juce_wchar) ('A' + k)), juce::Rectangle<float> (x - 10, sb.getBottom() - 2, 20, 14),
+                    juce::Justification::centred);
+    }
+}
+
+void MorphPanel::resized()
+{
+    auto r = getLocalBounds().reduced (8, 0);
+    r.removeFromTop (14);
+    onButton.setBounds (r.removeFromLeft (76).withHeight (60));
+    countBox.setBounds (r.removeFromLeft (90).withTrimmedTop (4).withHeight (50));
+    r.removeFromLeft (8);
+    slider.setBounds (r.removeFromLeft (280).withTrimmedTop (14).withHeight (28));
+    r.removeFromLeft (14);
+    const int w = r.getWidth() / MiauProcessor::numSlots;
+    for (auto& sl : slots)
+    {
+        auto c = r.removeFromLeft (w).reduced (3, 0).withTrimmedTop (14).withHeight (28);
+        sl.letter.setBounds (c.removeFromLeft (20));
+        sl.load.setBounds (c.removeFromRight (78));
+        c.removeFromRight (3);
+        sl.box.setBounds (c);
+    }
+}
+
+// ---------------------------------------------------------------------------
 MiauEditor::MiauEditor (MiauProcessor& p)
     : AudioProcessorEditor (p), proc (p),
       trajectory (p.apvts, p.telemetry(), [&p] { return p.writtenVoc(); }),
-      steps (p.apvts, p.telemetry())
+      steps (p.apvts, p.telemetry()), morph (p)
 {
     setLookAndFeel (&lnf);
     auto& s = p.apvts;
@@ -342,13 +458,14 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     knob (gate, mi::id::gateDepth, "Syvyys", "Gaten syvyys.");
     knob (gate, mi::id::gateSwing, "Swing", "Parittomat askeleet myöhästyvät.");
     knob (gate, mi::id::gateSteps, "Askelia", "Kuvion pituus askelina.");
+    knob (gate, mi::id::gateRise, "Nousu", "Gate-nousu: kuinka monessa sekunnissa gate tulee mukaan nuotin alusta. 0 = heti. Toisto-tilassa tavuja tulee vähitellen tiheämmin. Yksi kissa -legato jatkaa samaa nousua.");
 
     knob (out, mi::id::room, "Huone", "Pieni huonekaiku: kissa samassa huoneessa.");
     knob (out, mi::id::volume, "Voimakk.", "Lopullinen voimakkuus. Lopussa on aina kuulon turvaketju (limitteri −1 dBFS).");
     toggle (out, mi::id::mono, "1 KISSA", "Yksi kissa (mono): legato-soitossa liikerata jatkuu ja sävel liukuu. Pois = kissakuoro (8 ääntä).", 76);
     knob (out, mi::id::glide, "Liuku", "Sävelen liukuaika yksi kissa -tilassa.");
 
-    for (auto* c : std::initializer_list<juce::Component*> { &trajectory, &voice, &time, &weird, &gate, &out, &steps })
+    for (auto* c : std::initializer_list<juce::Component*> { &trajectory, &voice, &time, &weird, &gate, &out, &steps, &morph })
         addAndMakeVisible (*c);
 
     for (int i = 0; i < p.getNumPrograms(); ++i) presetBox.addItem (p.getProgramName (i), i + 1);
@@ -387,7 +504,7 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     hint.setJustificationType (juce::Justification::right);
     addAndMakeVisible (hint);
 
-    setSize (1140, 640);
+    setSize (1140, 716);
     startTimerHz (30);
 }
 
@@ -425,6 +542,8 @@ void MiauEditor::resized()
     mid.removeFromLeft (8);
     weird.setBounds (mid);
 
+    morph.setBounds (r.removeFromBottom (68));
+    r.removeFromBottom (8);
     r.removeFromTop (8);
     auto low = r;
     out.setBounds (low.removeFromRight (330));
@@ -438,6 +557,7 @@ void MiauEditor::timerCallback()
 {
     trajectory.repaint();
     steps.poll();
+    morph.poll();
     const int cp = proc.getCurrentProgram() + 1;
     if (presetBox.getSelectedId() != cp) presetBox.setSelectedId (cp, juce::dontSendNotification);
     // presetti tai projektin lataus voi vaihtaa tekstin

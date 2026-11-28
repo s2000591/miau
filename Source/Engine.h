@@ -102,7 +102,14 @@ struct Track
         if (n == 1 || t <= k[0].t) return k[0].v;
         if (t >= k[n - 1].t) return k[n - 1].v;
         int i = 0;
-        while (i < n - 2 && t > k[i + 1].t) ++i;
+        if (n > 12) // pitkät (sekoitetut) liikeradat: binäärihaku
+        {
+            int lo = 0, hi = n - 2;
+            while (lo < hi) { const int mid = (lo + hi + 1) / 2; if (t > k[mid].t) lo = mid; else hi = mid - 1; }
+            i = lo;
+        }
+        else
+            while (i < n - 2 && t > k[i + 1].t) ++i;
         auto slope = [this] (int j) { return (k[j + 1].v - k[j].v) / std::max (1e-6f, k[j + 1].t - k[j].t); };
         auto tangent = [&] (int j)
         {
@@ -147,7 +154,11 @@ struct Vocalization
     Track flutter {};              // r-värinän määrä (kirjoitettu maukaisu)
     Track nasalN {};               // 0 = m, 1 = n suljetulla suulla (kirjoitettu maukaisu)
     bool written = false;          // kirjoitettu maukaisu: ei Rääkäisy-alkua (teksti määrää alun)
+    float realMix = -1;            // morph: oikean kissan osuus (-1 = päätellään g1:stä)
 };
+
+// oikean kissan äänenväri (leveämmät formantit): 0 = piirretty, 1 = oikea, välissä = morph
+inline float realOf (const Vocalization& v) { return v.realMix >= 0 ? v.realMix : (v.g1.n > 0 ? 1.0f : 0.0f); }
 
 // Arvot ovat kissan mittakaavassa (lyhyempi ääntöväylä kuin ihmisellä).
 // Käsin piirretty tunnetuista piirteistä; tools/extract_trajectory.py
@@ -352,7 +363,80 @@ struct EngineParams
     float volumeDb = -6;
     bool mono = false;
     float glide = 0.08f;     // s
+
+    float gateRise = 0;      // Gate-nousu (s): gate tulee mukaan pehmeästi nuotin alusta
+    // Morph: ääntelytyyppien liikeradat sekoitetaan (Morph.h täyttää)
+    bool typeMorph = false;
+    int mType[3] { 0, 0, 0 };
+    float mW[3] { 1, 0, 0 };
 };
+
+// ---------------------------------------------------------------------------
+// Morph: kahden tai kolmen liikeradan sekoitus samassa normalisoidussa ajassa.
+// Formantit sekoitetaan logaritmisesti (Hz), muut lineaarisesti. Eri lajit
+// (ääntely vs. kehräys) eivät sekoitu: hallitseva laji voittaa.
+// ---------------------------------------------------------------------------
+struct BlendVoc
+{
+    static constexpr int NB = 48, NT = 14;
+    Key k[NT][NB];
+    Vocalization voc {};
+};
+
+inline void buildBlend (BlendVoc& b, const Vocalization* const src[3], const float wIn[3])
+{
+    int dom = 0;
+    for (int i = 1; i < 3; ++i) if (src[i] && wIn[i] > wIn[dom]) dom = i;
+    const Vocalization& d = *src[dom];
+    float w[3], sum = 0;
+    for (int i = 0; i < 3; ++i) { w[i] = (src[i] && src[i]->kind == d.kind) ? std::max (0.0f, wIn[i]) : 0.0f; sum += w[i]; }
+    for (float& x : w) x /= std::max (1e-6f, sum);
+
+    Vocalization& o = b.voc;
+    o = d;
+    auto mixS = [&] (float Vocalization::* f) { float s = 0; for (int i = 0; i < 3; ++i) if (w[i] > 0) s += w[i] * (src[i]->*f); return s; };
+    float logDur = 0;
+    for (int i = 0; i < 3; ++i) if (w[i] > 0) logDur += w[i] * std::log (std::max (0.01f, src[i]->dur));
+    o.dur = std::exp (logDur);
+    o.refNote = mixS (&Vocalization::refNote);
+    o.noteTrackMin = mixS (&Vocalization::noteTrackMin);
+    o.holdPos = mixS (&Vocalization::holdPos);
+    o.holdLen = mixS (&Vocalization::holdLen);
+    o.vibrato = mixS (&Vocalization::vibrato);
+    o.air = mixS (&Vocalization::air);
+    o.gain = mixS (&Vocalization::gain);
+    o.flutterDepth = mixS (&Vocalization::flutterDepth);
+    o.flutterHz = 0;
+    for (int i = 0; i < 3; ++i) if (w[i] > 0 && src[i]->flutterHz > 0 && (o.flutterHz == 0 || i == dom)) o.flutterHz = src[i]->flutterHz;
+    o.realMix = 0;
+    for (int i = 0; i < 3; ++i) if (w[i] > 0) o.realMix += w[i] * realOf (*src[i]);
+
+    using TP = Track Vocalization::*;
+    static const TP tr[BlendVoc::NT] = { &Vocalization::pitch, &Vocalization::f1, &Vocalization::f2, &Vocalization::f3,
+                                         &Vocalization::amp, &Vocalization::mouth, &Vocalization::breath, &Vocalization::rough,
+                                         &Vocalization::voiced, &Vocalization::g1, &Vocalization::g2, &Vocalization::g3,
+                                         &Vocalization::flutter, &Vocalization::nasalN };
+    // tyhjä voimakkuuskäyrä = moottorin vakio (FORMANT_Gi), muut tyhjät = 0
+    static const float gEmpty[3] = { FORMANT_G1 / FORMANT_REAL, FORMANT_G2 / FORMANT_REAL, FORMANT_G3 / FORMANT_REAL };
+    for (int j = 0; j < BlendVoc::NT; ++j)
+    {
+        const bool logDomain = j >= 1 && j <= 3;
+        for (int n = 0; n < BlendVoc::NB; ++n)
+        {
+            const float t = (float) n / (float) (BlendVoc::NB - 1);
+            float acc = 0;
+            for (int i = 0; i < 3; ++i)
+            {
+                if (w[i] <= 0) continue;
+                const Track& T = src[i]->*tr[j];
+                float x = T.n > 0 ? T.eval (t) : (j >= 9 && j <= 11 ? gEmpty[j - 9] : 0.0f);
+                acc += w[i] * (logDomain ? std::log (std::max (20.0f, x)) : x);
+            }
+            b.k[j][n] = { t, logDomain ? std::exp (acc) : acc };
+        }
+        o.*tr[j] = Track { b.k[j], BlendVoc::NB };
+    }
+}
 
 inline const char* const* scaleNames()
 {
@@ -538,6 +622,12 @@ struct Voice
     float drift = 0;     // käheä huojunta (satunnaiskulku, puolisävelaskelia)
     OnePole srcLp, srcLp2; // äänilähteen yläpää: harmoniset hiipuvat 4 kHz:n yläpuolella (2 napaa)
     float agcEnv = 1e-3f, agcGain = 1;
+    // morph: lokeroiden liikeradat (arvottu nuotin alussa) ja niiden sekoitus
+    bool morphing = false;
+    const Vocalization* src[3] { nullptr, nullptr, nullptr };
+    int srcVar[3] { 0, 0, 0 };
+    float blendW[3] { -1, -1, -1 };
+    BlendVoc blend;
 };
 
 class Engine
@@ -675,6 +765,19 @@ private:
         const int nv = variantCount (v.type);
         v.variant = (nv > 1 && var > 0.05f) ? (int) (v.rng.uni() * (float) nv) % nv : 0;
         v.vc = &vocFor (v.type, v.variant);
+        v.morphing = p.typeMorph && p.written == nullptr;
+        if (v.morphing)
+        {
+            for (int k = 0; k < 3; ++k)
+            {
+                const int ty = std::clamp (p.mType[k], 0, numTypes - 1);
+                const int n = variantCount (ty);
+                v.srcVar[k] = (n > 1 && var > 0.05f) ? (int) (v.rng.uni() * (float) n) % n : 0;
+                v.src[k] = &vocFor (ty, v.srcVar[k]);
+            }
+            v.blendW[0] = -1;
+            updateBlend (v);
+        }
         if (p.written != nullptr) v.vc = p.written;
         v.vContour = 1 + 0.35f * var * v.rng.bip();
         v.vDur = 1 + 0.25f * var * v.rng.bip();
@@ -687,6 +790,25 @@ private:
         v.vibPh = v.rng.uni();
         v.vibRate = (v.type == 1 ? 3.0f : 5.0f) + v.rng.uni() * 1.5f; // mouru huojuu hitaammin
         for (int i = 0; i < 3; ++i) { v.wob[i] = v.rng.uni(); wobRateInit (v, i); }
+    }
+    // morph-painot muuttuivat: sekoitetaan liikeradat uudelleen (vain kun tarpeen)
+    void updateBlend (Voice& v)
+    {
+        bool same = true;
+        for (int k = 0; k < 3; ++k) same &= std::abs (p.mW[k] - v.blendW[k]) < 0.002f;
+        if (same) return;
+        int dom = 0, live = 0, only = 0;
+        for (int k = 0; k < 3; ++k)
+        {
+            v.blendW[k] = p.mW[k];
+            if (p.mW[k] > p.mW[dom]) dom = k;
+            if (p.mW[k] > 1e-4f) { ++live; only = k; }
+        }
+        v.type = std::clamp (p.mType[dom], 0, numTypes - 1);
+        v.variant = v.srcVar[dom];
+        if (live <= 1) { v.vc = v.src[only]; return; }
+        buildBlend (v.blend, v.src, p.mW);
+        v.vc = &v.blend.voc;
     }
     void wobRateInit (Voice& v, int i) { v.wobRate[i] = 0.4f + 1.6f * v.rng.uni(); }
 
@@ -769,8 +891,17 @@ private:
             bool trig = false;
             for (int s = s0; s < s0 + m; ++s) trig |= trigBuf[(size_t) s] != 0;
 
+            // gate-nousu: gaten vaikutus kasvaa nuotin alusta (mono-legato jatkaa samaa)
+            float rise = 1;
+            if (p.gateRise > 0.001f)
+            {
+                const float u = clampf ((float) v.tNote / p.gateRise, 0, 1);
+                rise = u * u * (3 - 2 * u);
+            }
+            if (v.morphing && p.typeMorph) updateBlend (v);
+
             // --- toistopää ---
-            if (mode == gateRetrig && trig && ! v.releasing)
+            if (mode == gateRetrig && trig && ! v.releasing && (rise >= 0.999f || v.rng.uni() < rise))
             {
                 v.ph = 0; v.dir = 1;
                 roll (v);
@@ -780,7 +911,7 @@ private:
             const float w = weirdNow (v);
             float speed = 1.0f / (vc.dur * p.stretch * v.vDur);
             speed /= 1.0f + 8.0f * p.melt * w;
-            if (mode == gateChop) speed *= gNow;
+            if (mode == gateChop) speed *= lerp (1.0f, gNow, rise);
 
             const float hc = clampf (vc.holdPos + p.holdPos * 0.45f, 0.02f, 0.98f);
             const float hl = clampf (vc.holdLen * p.holdLen, 0.0f, 1.0f);
@@ -863,7 +994,7 @@ private:
 
             if (p.gateOn && (mode == gateMouth || mode == gateChop || mode == gateRetrig))
             {
-                const float closed = p.gateDepth * (1 - gNow);
+                const float closed = p.gateDepth * rise * (1 - gNow);
                 mouth = lerp (mouth, 1.0f, closed);
                 amp *= 1 - 0.75f * closed;
             }
@@ -915,12 +1046,12 @@ private:
             {
                 const float hz = clampf (std::exp (v.fSm[i].lp (logF[i], fc)), 80.0f, nyq);
                 // oikeissa maukaisuissa leveämmät formantit (kapeat "soivat", kuuntelupalaute)
-                const float bw = bwBase[i] * (vc.g1.n > 0 ? REAL_BW : 1.0f) * (1 - 0.8f * w) * (1 + 0.6f * ms) * (hz / 1000.0f * 0.3f + 0.7f);
+                const float bw = bwBase[i] * lerp (1.0f, REAL_BW, realOf (vc)) * (1 - 0.8f * w) * (1 + 0.6f * ms) * (hz / 1000.0f * 0.3f + 0.7f);
                 const float q = clampf (hz / std::max (20.0f, bw), 0.7f, 25.0f);
                 if (i < 3) { v.f[i].set (std::tan (pi * hz / sr), 1.0f / q); v.fk[i] = 1.0f / q; }
                 else
                 {
-                    const float qh = (vc.air > 0.5f ? 1.4f : (vc.g1.n > 0 ? 1.8f : 3.0f)) * (1 + 3 * w);
+                    const float qh = (vc.air > 0.5f ? 1.4f : lerp (3.0f, 1.8f, realOf (vc))) * (1 + 3 * w);
                     v.hi[0].set (std::tan (pi * hz / sr), 1.0f / qh);
                     v.hi[1].set (std::tan (pi * std::min (nyq, hz * 1.38f) / sr), 1.0f / qh);
                 }
@@ -963,7 +1094,7 @@ private:
                     const float u = clampf (((float) v.tNote + t * ctlDt) / ONSET_SEC, 0, 1);
                     a *= u * u * (3 - 2 * u);
                 }
-                if (mode == gateAmp) a *= 1 - p.gateDepth * (1 - gateBuf[(size_t) s]);
+                if (mode == gateAmp) a *= 1 - p.gateDepth * rise * (1 - gateBuf[(size_t) s]);
 
                 float src = v.g1.tick (inc1);
                 src = v.srcLp2.lp (v.srcLp.lp (src, srcC), srcC) * SRC_LP_MIX + src * (1 - SRC_LP_MIX);

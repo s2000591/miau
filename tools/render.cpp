@@ -3,6 +3,7 @@
 #include "../Source/Engine.h"
 #include "../Source/SafetyChain.h"
 #include "../Source/TextMeow.h"
+#include "../Source/Morph.h"
 #include <cstdio>
 #include <algorithm>
 #include <functional>
@@ -178,6 +179,30 @@ int main (int argc, char** argv)
         p.written = &w->voc;
         const double bar = 60.0 / 140 * 4;
         scene (dir, "14_nau_gate", p, notes ({ { 0.0, bar * 2, 74, 0.8f }, { bar * 2, bar * 2, 77, 0.8f } }), bar * 4 + 0.4);
+    }
+    { // 15. morph A (kissa) -> B (trancekissa) -> C (avaruuskissa mouru), Morph nousee 0 -> 1
+        EngineParams s[3];
+        s[0].type = 0; s[0].holdMode = holdOnce; s[0].variation = 0.6f;
+        s[1].type = 0; s[1].stretch = 2.0f; s[1].holdLen = 2.0f; s[1].gateOn = true; s[1].gateMode = gateMouth;
+        s[1].gateLen = 0.55f; s[1].gateSmooth = 0.25f; s[1].weird = 0.35f; s[1].quant = 0.6f; s[1].scale = 4;
+        s[2].type = 1; s[2].transpose = 8; s[2].weird = 0.8f; s[2].weirdTime = 2; s[2].biphon = 0.5f; s[2].scrubDepth = 0.4f;
+        s[2].scrubRate = 0.15f; s[2].holdMode = holdPingPong; s[2].holdLen = 2; s[2].room = 0.5f;
+        for (auto& x : s) x.transpose += 12;
+        s[2].transpose = 8;
+        const double bar = 60.0 / 140 * 4;
+        std::vector<std::tuple<double, double, int, float>> nl;
+        std::vector<Ev> ev;
+        for (int i = 0; i < 8; ++i) { ev.push_back ({ i * bar, 62, 0.85f, true }); ev.push_back ({ i * bar + bar - 0.05, 62, 0, false }); }
+        scene (dir, "15_morph_ABC", morphParams (s, 3, 0), ev, bar * 8 + 0.5, 140, [&s, bar] (double t, EngineParams& q)
+               { q = morphParams (s, 3, (float) std::min (1.0, t / (bar * 8))); });
+    }
+    { // 16. gate-nousu: 4 s pitkä nousu suu-gatella ja toisto-gatella
+        EngineParams p;
+        p.type = 0; p.holdMode = holdPingPong; p.stretch = 2.0f; p.holdLen = 2.0f;
+        p.gateOn = true; p.gateMode = gateMouth; p.gateLen = 0.55f; p.gateRise = 4.0f; p.room = 0.15f;
+        scene (dir, "16_gate_nousu_suu", p, notes ({ { 0.0, 6.0, 74, 0.9f } }), 6.5);
+        p.gateMode = gateRetrig; p.stretch = 0.3f; p.gateLen = 0.9f;
+        scene (dir, "17_gate_nousu_toisto", p, notes ({ { 0.0, 6.0, 74, 0.9f } }), 6.5);
     }
     return 0;
 }

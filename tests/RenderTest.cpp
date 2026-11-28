@@ -48,6 +48,38 @@ int main (int argc, char** argv)
                      bad ? "NaN!" : (silent ? "HILJAINEN!" : ""));
     }
 
+    { // morph: A–B–C-pyyhkäisy ja lokeroiden tallennus projektin mukana
+        proc.setCurrentProgram (0);
+        proc.storeSlotFromCurrent (0);
+        proc.loadPresetToSlot (1, 6);
+        proc.loadPresetToSlot (2, (int) mi::factoryPresets().size() - 1);
+        auto set = [&proc] (const char* pid, float v) { auto* rp = proc.apvts.getParameter (pid); rp->setValueNotifyingHost (rp->convertTo0to1 (v)); };
+        set (mi::id::morphOn, 1); set (mi::id::morphCount, 1);
+        proc.prepareToPlay (sr, block);
+        juce::AudioBuffer<float> buf (2, block);
+        double sum = 0; bool bad = false;
+        const int blocks = (int) (6 * sr / block);
+        for (int b = 0; b < blocks; ++b)
+        {
+            set (mi::id::morph, (float) b / (float) blocks);
+            juce::MidiBuffer midi;
+            if (b % 120 == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 62, (juce::uint8) 100), 0);
+            if (b % 120 == 110) midi.addEvent (juce::MidiMessage::noteOff (1, 62), 0);
+            proc.processBlock (buf, midi);
+            for (int i = 0; i < block; ++i) { const float x = buf.getSample (0, i); bad |= ! std::isfinite (x); sum += (double) x * x; }
+        }
+        const double rms = std::sqrt (sum / (blocks * block));
+        juce::MemoryBlock mb;
+        proc.getStateInformation (mb);
+        MiauProcessor other;
+        other.setStateInformation (mb.getData(), (int) mb.getSize());
+        const bool stateOk = other.slotName (1) == proc.slotName (1) && other.slotName (2) == proc.slotName (2)
+                             && other.apvts.getRawParameterValue (mi::id::morphOn)->load() > 0.5f;
+        if (bad || rms < 1e-4 || ! stateOk) ++failures;
+        std::printf ("%-26s rms %.4f  lokerot: %s / %s / %s  tila %s\n", "MORPH A-B-C", rms, proc.slotName (0).toRawUTF8(),
+                     proc.slotName (1).toRawUTF8(), proc.slotName (2).toRawUTF8(), stateOk ? "ok" : "VIRHE");
+    }
+
     if (argc > 1)
     {
         int snap = 3;

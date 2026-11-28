@@ -1,11 +1,108 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+namespace { juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); } }
+
 MiauProcessor::MiauProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", mi::createLayout())
 {
     apvts.addParameterListener (mi::id::type, this);
+    ensureSlots();
+}
+
+// ---------------------------------------------------------------------------
+// Morph-lokerot
+juce::ValueTree MiauProcessor::slotTree (int slot)
+{
+    auto morph = apvts.state.getOrCreateChildWithName ("MORPH", nullptr);
+    while (morph.getNumChildren() < numSlots) morph.appendChild (juce::ValueTree ("SLOT"), nullptr);
+    return morph.getChild (juce::jlimit (0, numSlots - 1, slot));
+}
+
+void MiauProcessor::writeSlot (int slot, const juce::String& name, const std::function<float (const juce::String&)>& value)
+{
+    auto t = slotTree (slot);
+    t.removeAllProperties (nullptr);
+    t.setProperty ("name", name, nullptr);
+    for (auto* prm : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+            if (! mi::isMorphParam (rp->paramID))
+                t.setProperty (juce::Identifier (rp->paramID), value (rp->paramID), nullptr);
+    rebuildSlotCache();
+}
+
+void MiauProcessor::storeSlotFromCurrent (int slot)
+{
+    writeSlot (slot, u8 ("Omat säädöt"), [this] (const juce::String& pid) { return apvts.getRawParameterValue (pid)->load(); });
+}
+
+void MiauProcessor::loadPresetToSlot (int slot, int presetIndex)
+{
+    const auto& presets = mi::factoryPresets();
+    if (! juce::isPositiveAndBelow (presetIndex, (int) presets.size())) return;
+    const auto& pr = presets[(size_t) presetIndex];
+    writeSlot (slot, mi::u8 (pr.name), [this, &pr] (const juce::String& pid)
+    {
+        for (const auto& [id, v] : pr.values)
+            if (pid == id) return v;
+        auto* rp = apvts.getParameter (pid);
+        return rp->convertFrom0to1 (rp->getDefaultValue());
+    });
+}
+
+void MiauProcessor::applySlotToKnobs (int slot)
+{
+    auto t = slotTree (slot);
+    for (auto* prm : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+        {
+            if (mi::isMorphParam (rp->paramID)) continue;
+            const juce::Identifier key (rp->paramID);
+            const float v = t.hasProperty (key) ? (float) (double) t.getProperty (key) : rp->convertFrom0to1 (rp->getDefaultValue());
+            rp->setValueNotifyingHost (rp->convertTo0to1 (v));
+        }
+    if (auto* m = apvts.getParameter (mi::id::morphOn)) m->setValueNotifyingHost (0.0f);
+}
+
+juce::String MiauProcessor::slotName (int slot) const
+{
+    auto morph = apvts.state.getChildWithName ("MORPH");
+    if (! morph.isValid() || slot >= morph.getNumChildren()) return {};
+    return morph.getChild (slot).getProperty ("name").toString();
+}
+
+void MiauProcessor::ensureSlots()
+{
+    auto morph = apvts.state.getChildWithName ("MORPH");
+    bool ok = morph.isValid() && morph.getNumChildren() >= numSlots;
+    for (int i = 0; ok && i < numSlots; ++i) ok = morph.getChild (i).hasProperty ("name");
+    if (! ok)
+    {
+        const auto& presets = mi::factoryPresets();
+        for (int k = 0; k < numSlots; ++k)
+            for (int i = 0; i < (int) presets.size(); ++i)
+                if (juce::String (presets[(size_t) i].name) == mi::defaultSlotPresets[k]) { loadPresetToSlot (k, i); break; }
+    }
+    rebuildSlotCache();
+}
+
+void MiauProcessor::rebuildSlotCache()
+{
+    miau::EngineParams tmp[numSlots];
+    for (int k = 0; k < numSlots; ++k)
+    {
+        auto t = slotTree (k);
+        tmp[k] = paramsFrom ([this, &t] (const char* pid)
+        {
+            const juce::Identifier key (pid);
+            if (t.hasProperty (key)) return (float) (double) t.getProperty (key);
+            auto* rp = apvts.getParameter (pid);
+            return rp->convertFrom0to1 (rp->getDefaultValue());
+        });
+    }
+    const juce::SpinLock::ScopedLockType sl (slotLock);
+    for (int k = 0; k < numSlots; ++k) slotParams[k] = tmp[k];
 }
 
 MiauProcessor::~MiauProcessor()
@@ -43,10 +140,21 @@ void MiauProcessor::prepareToPlay (double sampleRate, int)
     engine.prepare (sampleRate);
     safety.prepare (sampleRate);
     engine.setParams (readParams());
+    {
+        const juce::SpinLock::ScopedLockType sl (slotLock);
+        for (int k = 0; k < numSlots; ++k) slotAudio[k] = slotParams[k];
+    }
     prepared = true;
 }
 
 miau::EngineParams MiauProcessor::readParams() const
+{
+    auto e = paramsFrom ([this] (const char* pid) { return p (pid); });
+    e.written = written.load();
+    return e;
+}
+
+miau::EngineParams MiauProcessor::paramsFrom (const std::function<float (const char*)>& p)
 {
     using namespace mi;
     miau::EngineParams e;
@@ -94,7 +202,7 @@ miau::EngineParams MiauProcessor::readParams() const
     e.volumeDb = p (id::volume);
     e.mono = p (id::mono) > 0.5f;
     e.glide = p (id::glide);
-    e.written = written.load();
+    e.gateRise = p (id::gateRise);
     return e;
 }
 
@@ -105,7 +213,21 @@ void MiauProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     if (! prepared || buffer.getNumChannels() < 2)
         return;
 
-    engine.setParams (readParams());
+    auto ep = readParams();
+    if (p (mi::id::morphOn) > 0.5f)
+    {
+        {
+            const juce::SpinLock::ScopedTryLockType sl (slotLock);
+            if (sl.isLocked())
+                for (int k = 0; k < numSlots; ++k) slotAudio[k] = slotParams[k];
+        }
+        const int count = (int) std::lround (p (mi::id::morphCount)) + 2;
+        auto m = miau::morphParams (slotAudio, count, p (mi::id::morph));
+        m.volumeDb = ep.volumeDb; // voimakkuus pysyy aina säätimessä
+        m.written = ep.written;
+        ep = m;
+    }
+    engine.setParams (ep);
     {
         double bpm = 120.0, ppqPos = 0.0;
         bool playing = false;
@@ -186,6 +308,7 @@ void MiauProcessor::setStateInformation (const void* data, int sizeInBytes)
             auto tree = juce::ValueTree::fromXml (*xml);
             currentProgram = (int) tree.getProperty ("program", 0);
             apvts.replaceState (tree);
+            ensureSlots(); // vanha projekti ilman lokeroita saa oletukset
             // asetetaan kaikki arvot suoraan (APVTS voi jättää pyöristetyn arvon päivittämättä)
             for (auto c : tree)
                 if (auto* rp = apvts.getParameter (c.getProperty ("id").toString()))

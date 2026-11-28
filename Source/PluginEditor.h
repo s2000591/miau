@@ -101,6 +101,33 @@ private:
     int shownStep = -1;
 };
 
+// Morph: päälle/pois, lokeroiden määrä, Morph-liukusäädin ja lokerot A–C
+class MorphPanel : public juce::Component
+{
+public:
+    explicit MorphPanel (MiauProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void poll();
+
+private:
+    struct SlotUI
+    {
+        juce::Label letter;
+        juce::ComboBox box;
+        juce::TextButton load { juce::String::fromUTF8 ("→ säätimiin") };
+    };
+    MiauProcessor& proc;
+    Toggle onButton;
+    Choice countBox;
+    juce::Slider slider;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> sliderAtt;
+    SlotUI slots[MiauProcessor::numSlots];
+    juce::String shownNames[MiauProcessor::numSlots];
+    bool shownOn = false;
+    int shownCount = -1;
+};
+
 class MiauEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -121,6 +148,7 @@ private:
     TrajectoryView trajectory;
     Section voice { u8 ("ÄÄNTELY") }, time { "AIKA" }, weird { "OUTOUS" }, gate { "TRANCEGATE" }, out { "ULOS" };
     StepRow steps;
+    MorphPanel morph;
     static juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MiauEditor)
