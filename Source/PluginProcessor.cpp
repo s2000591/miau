@@ -5,6 +5,32 @@ MiauProcessor::MiauProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", mi::createLayout())
 {
+    apvts.addParameterListener (mi::id::type, this);
+}
+
+MiauProcessor::~MiauProcessor()
+{
+    apvts.removeParameterListener (mi::id::type, this);
+    cancelPendingUpdate();
+}
+
+void MiauProcessor::setMeowText (const juce::String& text)
+{
+    apvts.state.setProperty ("meowText", text, nullptr);
+    rebuildWritten();
+}
+
+void MiauProcessor::rebuildWritten()
+{
+    const auto text = getMeowText().trim();
+    if (text.isEmpty()) { written.store (nullptr); return; }
+    const int type = juce::jlimit (0, miau::numTypes - 1, (int) std::lround (p (mi::id::type)));
+    auto w = miau::buildWrittenMeow (text.toStdString(), miau::vocFor (type, 0));
+    if (w == nullptr) { written.store (nullptr); return; }
+    written.store (&w->voc);
+    writtenKeep.push_back (std::move (w));
+    // pidetään vain viimeisimmät; soiva ääni käyttää korkeintaan muutaman sekunnin vanhaa
+    if (writtenKeep.size() > 64) writtenKeep.erase (writtenKeep.begin(), writtenKeep.begin() + 32);
 }
 
 bool MiauProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -33,6 +59,7 @@ miau::EngineParams MiauProcessor::readParams() const
     e.tension = p (id::tension);
     e.breath = p (id::breath);
     e.vibrato = p (id::vibrato);
+    e.screech = p (id::screech);
 
     e.stretch = p (id::stretch);
     e.holdMode = juce::jlimit (0, 3, (int) std::lround (p (id::holdMode)));
@@ -67,6 +94,7 @@ miau::EngineParams MiauProcessor::readParams() const
     e.volumeDb = p (id::volume);
     e.mono = p (id::mono) > 0.5f;
     e.glide = p (id::glide);
+    e.written = written.load();
     return e;
 }
 
@@ -137,6 +165,7 @@ void MiauProcessor::setCurrentProgram (int index)
     for (const auto& [pid, value] : presets[(size_t) index].values)
         if (auto* rp = apvts.getParameter (pid))
             rp->setValueNotifyingHost (rp->convertTo0to1 (value));
+    setMeowText (mi::u8 (presets[(size_t) index].text));
 }
 
 juce::AudioProcessorEditor* MiauProcessor::createEditor() { return new MiauEditor (*this); }
@@ -161,6 +190,7 @@ void MiauProcessor::setStateInformation (const void* data, int sizeInBytes)
             for (auto c : tree)
                 if (auto* rp = apvts.getParameter (c.getProperty ("id").toString()))
                     rp->setValueNotifyingHost (rp->convertTo0to1 ((float) (double) c.getProperty ("value")));
+            rebuildWritten();
         }
 }
 

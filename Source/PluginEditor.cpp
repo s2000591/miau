@@ -165,7 +165,8 @@ void TrajectoryView::paint (juce::Graphics& g)
     const int type = phNow >= 0 ? tele.type.load()
                                 : juce::jlimit (0, miau::numTypes - 1, (int) apvts.getRawParameterValue (mi::id::type)->load());
     const int variant = phNow >= 0 ? tele.variant.load() : 0;
-    const auto& vc = miau::vocFor (type, variant);
+    const auto* wv = getWritten ? getWritten() : nullptr;
+    const auto& vc = wv != nullptr ? *wv : miau::vocFor (type, variant);
     const auto& td = miau::types()[(size_t) type];
     const float contour = apvts.getRawParameterValue (mi::id::contour)->load();
     const int hold = (int) apvts.getRawParameterValue (mi::id::holdMode)->load();
@@ -175,7 +176,9 @@ void TrajectoryView::paint (juce::Graphics& g)
     g.setColour (amber);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     juce::String title = u8 ("LIIKERATA – ") + u8 (td.name);
-    if (td.real)
+    if (wv != nullptr)
+        title = u8 ("LIIKERATA – kirjoitettu (sävelkaari: ") + u8 (td.name) + ")";
+    else if (td.real)
         title += "  (oikea kissa " + juce::String (variant + 1) + "/" + juce::String (miau::variantCount (type)) + ")";
     g.drawText (title, r.reduced (10, 4).removeFromTop (14),
                 juce::Justification::left);
@@ -288,7 +291,9 @@ void StepRow::paintOverChildren (juce::Graphics& g)
 
 // ---------------------------------------------------------------------------
 MiauEditor::MiauEditor (MiauProcessor& p)
-    : AudioProcessorEditor (p), proc (p), trajectory (p.apvts, p.telemetry()), steps (p.apvts, p.telemetry())
+    : AudioProcessorEditor (p), proc (p),
+      trajectory (p.apvts, p.telemetry(), [&p] { return p.writtenVoc(); }),
+      steps (p.apvts, p.telemetry())
 {
     setLookAndFeel (&lnf);
     auto& s = p.apvts;
@@ -307,6 +312,7 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     knob (voice, mi::id::formTrack, "F-seuranta", "Formanttiseuranta: seuraavatko vokaalit soitettua säveltä. 0 = sama kissa joka korkeudella (luonnollinen), 1 = sävy pysyy samana.");
     knob (voice, mi::id::tension, "Jännitys", "Äänihuulten puristus: pieni = pehmeä ja henkäilevä, suuri = kirkas ja kireä.");
     knob (voice, mi::id::breath, "Henkäys", "Henkäyskohinan määrä (0.5 = luonnollinen).");
+    knob (voice, mi::id::screech, "Rääkäisy", "Maukaisun alku: nasaali m-murina, kohinainen j ja karhea, kirkas rääkäisy. 0 = pehmeä alku, 1 = kova rääkäisy.");
     knob (voice, mi::id::vibrato, "Vibrato", "Lisävibrato. Mourussa on luontaista hidasta huojuntaa jo valmiiksi.");
 
     knob (time, mi::id::stretch, "Venytys", "Liikeradan kesto. Venyttää aikaa muuttamatta säveltä tai vokaaleja: hidastettu miau on miiiaaauuu.");
@@ -354,6 +360,27 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     };
     presetBox.setTooltip (u8 ("Tehdaspresetit. Oma ääni tallentuu projektin mukana."));
     addAndMakeVisible (presetBox);
+    textLabel.setText ("Kirjoita:", juce::dontSendNotification);
+    textLabel.setColour (juce::Label::textColourId, amber);
+    textLabel.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    textLabel.setJustificationType (juce::Justification::centredRight);
+    const auto tip = u8 ("Kirjoita maukaisu, esim. nnjjiaau, mrrrau tai nau. Kirjaimet: vokaalit a e i o u y ä ö, "
+                         "m n (nasaalit), j (kohinainen nj-alku), w l, r (värinä), h (henkäys), välilyönti = tauko. "
+                         "Toistettu kirjain = pidempi, ISO KIRJAIN = korostus. Sävelkaari tulee Ääntely-valinnasta. "
+                         "Tyhjä = valittu ääntely sellaisenaan.");
+    textLabel.setTooltip (tip);
+    meowText.setTooltip (tip);
+    meowText.setTextToShowWhenEmpty (u8 ("esim. nnjjiaau (tyhjä = pois)"), dim);
+    meowText.setFont (juce::FontOptions (15.0f));
+    meowText.setColour (juce::TextEditor::textColourId, text);
+    meowText.setColour (juce::TextEditor::focusedOutlineColourId, amber);
+    meowText.setColour (juce::TextEditor::outlineColourId, line);
+    meowText.setInputRestrictions (40);
+    meowText.setText (p.getMeowText(), false);
+    meowText.onTextChange = [this] { proc.setMeowText (meowText.getText()); };
+    meowText.onReturnKey = [this] { meowText.giveAwayKeyboardFocus(); };
+    addAndMakeVisible (textLabel);
+    addAndMakeVisible (meowText);
     hint.setText (u8 ("modulaatiopyörä = outous · taivutus ±2"), juce::dontSendNotification);
     hint.setColour (juce::Label::textColourId, dim);
     hint.setFont (juce::FontOptions (11.0f));
@@ -381,7 +408,9 @@ void MiauEditor::resized()
 {
     auto r = getLocalBounds().reduced (10);
     auto head = r.removeFromTop (36);
-    presetBox.setBounds (head.removeFromLeft (560).withTrimmedLeft (340).withSizeKeepingCentre (220, 26));
+    presetBox.setBounds (head.removeFromLeft (560).withTrimmedLeft (330).withSizeKeepingCentre (230, 26));
+    textLabel.setBounds (head.removeFromLeft (80));
+    meowText.setBounds (head.removeFromLeft (240).withSizeKeepingCentre (240, 26));
     hint.setBounds (head);
     r.removeFromTop (6);
 
@@ -411,4 +440,7 @@ void MiauEditor::timerCallback()
     steps.poll();
     const int cp = proc.getCurrentProgram() + 1;
     if (presetBox.getSelectedId() != cp) presetBox.setSelectedId (cp, juce::dontSendNotification);
+    // presetti tai projektin lataus voi vaihtaa tekstin
+    if (! meowText.hasKeyboardFocus (true) && meowText.getText() != proc.getMeowText())
+        meowText.setText (proc.getMeowText(), false);
 }

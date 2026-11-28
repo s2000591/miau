@@ -50,7 +50,10 @@ int main (int argc, char** argv)
 
     if (argc > 1)
     {
-        proc.setCurrentProgram (3);
+        int snap = 3;
+        for (int i = 0; i < proc.getNumPrograms(); ++i)
+            if (proc.getProgramName (i).startsWith ("Kirjoitettu")) { snap = i; break; }
+        proc.setCurrentProgram (snap);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         ed->setVisible (true);
         auto img = ed->createComponentSnapshot (ed->getLocalBounds());

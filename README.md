@@ -13,6 +13,22 @@ Kissaäänisyntikka (VST3). Maukaisujen liikeradat on poimittu oikeista kissoist
 
 Zipissä on myös `Miau.exe`, joka toimii ilman isäntäohjelmaa.
 
+## Kirjoitettu maukaisu
+
+Otsikkorivin **Kirjoita**-kenttään voi kirjoittaa maukaisun, esim. `nnjjiaau`, `mrrrAAu` tai `nau`. Kirjaimista rakennetaan liikerata: vokaalit, suun asento, henkäys, karheus ja r-värinä. Sävelkaari tulee valitusta **Ääntelystä**, joten Miau-tyypillä kirjoitettukin maukaisu laulaa kuin kissa. Tyhjä kenttä palauttaa valitun ääntelyn sellaisenaan. Teksti tallentuu projektin mukana.
+
+| Kirjain | Ääni |
+|---|---|
+| a e i o u y ä ö | vokaalit (kissan mittakaavassa) |
+| m, n | nasaalit, suu kiinni. n:ssä F2 on korkealla, joten n → j → i luonnistuu |
+| j | korkea F2, kohinaa ja karheutta (maukaisun "nj"-alku) |
+| w, l | puolivokaalit |
+| r | r-värinä (noin 27 Hz) ja karheus |
+| h | henkäys, puoliksi soinniton |
+| välilyönti tai `-` | tauko |
+
+Jokainen merkki on yksi aikayksikkö (noin 75 ms, kun Venytys on 1), joten toistettu kirjain on pidempi. **ISO KIRJAIN** = korostus, eli voimakkaampi ja karheampi. Pito-tilat pitävät pisintä vokaalia, joten `njiAAAAu` venyy a:n kohdalta. Toisto-gatella jokainen askel lausuu sanan uudelleen.
+
 ## Miten se toimii
 
 ```
@@ -67,7 +83,7 @@ Kaikissa säätimissä on tooltip.
 
 ## Tehdaspresetit
 
-Kissa · Ruokaa! · Harjattava kissa · Yksinäinen kissa · Venyvä kissa · Kissa muuttuu oudoksi · Trancekissa · Miau-tavut · Pilkottu mouru · Kiima-ulvonta · Kissakuoro · Kissanpentu · Trilli · Kehräys · Kehräysbasso · Sähinä · Sähisevä virveli · Murina · Leijona · Robottikissa · Putkikissa · Piirroskissa · Avaruuskissa
+Kissa · Ruokaa! · Harjattava kissa · Yksinäinen kissa · Venyvä kissa · Kissa muuttuu oudoksi · Trancekissa · Miau-tavut · Pilkottu mouru · Kiima-ulvonta · Kissakuoro · Kissanpentu · Trilli · Kehräys · Kehräysbasso · Sähinä · Sähisevä virveli · Murina · Leijona · Robottikissa · Putkikissa · Piirroskissa · Kirjoitettu: nnjjiaau · Kirjoitettu: mrrrau · Kirjoitettu: nau nau (gate) · Kirjoitettu: njiiaaauu · Avaruuskissa
 
 **Kehräysbasso** soittaa sävelkorkeutta. Transponointi on +36, joten soitettu sävel ja kehräyksen pulssitaajuus osuvat yhteen. Kokeile matalilla koskettimilla.
 
@@ -109,7 +125,7 @@ JUCE haetaan automaattisesti.
 
 - **Testi**: `cmake -B build -DMI_BUILD_TESTS=ON` ja sen jälkeen `RenderTest`. Testi soittaa jokaisen presetin pluginin läpi, tarkistaa NaN-arvot ja hiljaisuuden ja tallentaa halutessa kuvan käyttöliittymästä (`RenderTest kuva.png`).
 - **Demot ilman JUCEa**: `g++ -O2 -std=c++17 tools/render.cpp -o render && ./render demot` tekee demokappaleet WAV-tiedostoiksi.
-- **pluginval**: VST3 läpäisee tiukimman tason 10 (28.11.2026, v0.2.1, Linux-käännös).
+- **pluginval**: VST3 läpäisee tiukimman tason 10 (28.11.2026, v0.3.0, Linux-käännös).
 - **Uusi versio**: nosta versiota `CMakeLists.txt`:ssä. Mainin build tekee silloin GitHub-julkaisun automaattisesti.
 
 JUCE on lisensoitu AGPLv3:lla tai JUCEn omalla lisenssillä. Henkilökohtaiseen käyttöön tämä ei vaadi mitään erityistä.

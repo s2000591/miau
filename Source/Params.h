@@ -11,7 +11,7 @@ namespace id
     // ÄÄNTELY
     inline constexpr auto type = "type", transpose = "transpose", size = "size", variation = "variation",
                           contour = "contour", formTrack = "formTrack", tension = "tension", breath = "breath",
-                          vibrato = "vibrato";
+                          vibrato = "vibrato", screech = "screech";
     // AIKA
     inline constexpr auto stretch = "stretch", holdMode = "holdMode", holdPos = "holdPos", holdLen = "holdLen",
                           melt = "melt", scrubRate = "scrubRate", scrubDepth = "scrubDepth";
@@ -85,6 +85,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     fl (id::tension, "Jännitys", 0, 1, 0.5f);
     fl (id::breath, "Henkäys", 0, 1, 0.5f);
     fl (id::vibrato, "Vibrato", 0, 1, 0);
+    fl (id::screech, "Rääkäisy", 0, 1, 0.5f);
 
     fl (id::stretch, "Venytys", 0.1f, 16.0f, 1.0f, 1.0f, "x");
     ch (id::holdMode, "Pito", holdNames(), 2);
@@ -131,6 +132,7 @@ struct Preset
 {
     const char* name;
     std::vector<std::pair<const char*, float>> values;
+    const char* text = ""; // kirjoitettu maukaisu (tyhjä = pois)
 };
 
 inline const std::vector<Preset>& factoryPresets()
@@ -172,6 +174,10 @@ inline const std::vector<Preset>& factoryPresets()
         { "Putkikissa", { { "comb", 0.85f }, { "combTune", -12.0f }, { "formShift", -5.0f }, { "holdLen", 1.5f },
                           { "stretch", 1.8f }, { "room", 0.3f } } },
         { "Piirroskissa", { { "type", 9 }, { "holdMode", 0 }, { "variation", 0.6f } } },
+        { "Kirjoitettu: nnjjiaau", { { "holdMode", 0 }, { "variation", 0.4f } }, "nnjjiaau" },
+        { "Kirjoitettu: mrrrau", { { "holdMode", 0 }, { "variation", 0.4f }, { "type", 2 } }, "mrrrAAu" },
+        { "Kirjoitettu: nau nau (gate)", { { "stretch", 1.0f }, { "gateOn", 1 }, { "gateMode", 3 }, { "gateLen", 0.9f } }, "nau" },
+        { "Kirjoitettu: njiiaaauu", { { "holdMode", 2 }, { "holdLen", 1.5f }, { "stretch", 1.4f } }, "njiiAAAauu" },
         { "Avaruuskissa", { { "type", 1 }, { "transpose", 8 }, { "weird", 0.8f }, { "weirdTime", 2.0f },
                             { "biphon", 0.5f }, { "scrubDepth", 0.4f }, { "scrubRate", 0.15f }, { "holdMode", 2 },
                             { "holdLen", 2.0f }, { "room", 0.5f } } },

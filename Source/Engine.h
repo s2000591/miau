@@ -44,10 +44,22 @@
 #define SRC_LP_HZ 4500.0f
 #endif
 #ifndef SRC_LP_MIX
-#define SRC_LP_MIX 0.8f
+#define SRC_LP_MIX 0.9f
 #endif
 #ifndef FORMANT_REAL
 #define FORMANT_REAL 1.1f
+#endif
+#ifndef REAL_BW
+#define REAL_BW 2.4f
+#endif
+#ifndef HI_NOISE
+#define HI_NOISE 0.1f
+#endif
+#ifndef ONSET_NASAL_END
+#define ONSET_NASAL_END 0.11f
+#endif
+#ifndef ONSET_J_END
+#define ONSET_J_END 0.30f
 #endif
 #ifndef ONSET_SEC
 #define ONSET_SEC 0.015f
@@ -132,6 +144,9 @@ struct Vocalization
     float air;                     // kohinan osuus, joka ohittaa kaskadin (sähinä)
     float gain;                    // tasoitus ääntelytyyppien välillä
     Track g1 {}, g2 {}, g3 {};     // formanttien voimakkuudet (oikeat maukaisut; tyhjä = vakio)
+    Track flutter {};              // r-värinän määrä (kirjoitettu maukaisu)
+    Track nasalN {};               // 0 = m, 1 = n suljetulla suulla (kirjoitettu maukaisu)
+    bool written = false;          // kirjoitettu maukaisu: ei Rääkäisy-alkua (teksti määrää alun)
 };
 
 // Arvot ovat kissan mittakaavassa (lyhyempi ääntöväylä kuin ihmisellä).
@@ -231,7 +246,7 @@ inline const std::array<Vocalization, real::numVariants>& realVocalizations()
         {
             const auto& r = real::variants[i];
             a[(size_t) i] = { "Miau", Kind::voiced, r.dur, r.refNote, 0, r.pitch, r.f1, r.f2, r.f3, r.amp, r.mouth,
-                              r.breath, track (rough), track (voc::one), r.holdPos, r.holdLen, 0.05f, 0, 0, 0.15f, 1.0f,
+                              r.breath, track (rough), track (voc::one), r.holdPos, r.holdLen, 0.05f, 0, 0, 0.04f, 1.0f,
                               r.g1, r.g2, r.g3 };
         }
         return a;
@@ -305,6 +320,8 @@ struct EngineParams
     float tension = 0.5f;    // Jännitys: äänihuulten puristus (kirkkaus)
     float breath = 0.5f;     // Henkäys (0.5 = luonnollinen)
     float vibrato = 0;       // lisävibrato
+    float screech = 0.5f;    // Rääkäisy: maukaisun alun m-murina, j-kohina ja karheus
+    const Vocalization* written = nullptr; // kirjoitettu maukaisu (TextMeow.h), nullptr = pois
 
     float stretch = 1;       // Venytys (kesto ×)
     int holdMode = holdFreeze;
@@ -519,7 +536,7 @@ struct Voice
     SVF f0Hp;            // heikentää perustaajuutta (kissalla heikko, mitattu)
     float fg[3] { 1, 1, 0.8f }; // formanttien voimakkuudet tällä hetkellä
     float drift = 0;     // käheä huojunta (satunnaiskulku, puolisävelaskelia)
-    OnePole srcLp;       // äänilähteen yläpää: harmoniset hiipuvat 4 kHz:n yläpuolella
+    OnePole srcLp, srcLp2; // äänilähteen yläpää: harmoniset hiipuvat 4 kHz:n yläpuolella (2 napaa)
     float agcEnv = 1e-3f, agcGain = 1;
 };
 
@@ -658,6 +675,7 @@ private:
         const int nv = variantCount (v.type);
         v.variant = (nv > 1 && var > 0.05f) ? (int) (v.rng.uni() * (float) nv) % nv : 0;
         v.vc = &vocFor (v.type, v.variant);
+        if (p.written != nullptr) v.vc = p.written;
         v.vContour = 1 + 0.35f * var * v.rng.bip();
         v.vDur = 1 + 0.25f * var * v.rng.bip();
         const float common = 0.08f * var * v.rng.bip();
@@ -816,13 +834,32 @@ private:
             f0 = clampf (f0, 8.0f, sr * 0.2f);
 
             float amp = std::max (0.0f, vc.amp.eval (phs));
+            // RÄÄKÄISY: maukaisun alku vaiheittain, kuten oikeissa kissoissa: nn (nasaali,
+            // suu kiinni) → jj/i (suu puoliksi auki, korkea F2, kohinaa, karheutta) → a.
+            // Vaiheet ovat osuuksia liikeradasta, joten ne venyvät Venytyksen mukana.
+            float nasalW = 0, jW = 0;
+            const float scr = p.screech;
+            if (vc.kind == Kind::voiced && vc.noteTrackMin < 0.5f && scr > 0 && ! vc.written)
+            {
+                auto sstep = [] (float a, float b, float x) { const float u = clampf ((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+                const float shape = std::min (1.0f, scr * 2.0f); // rakenne täysin mukana jo puolivälissä
+                nasalW = shape * (1 - sstep (ONSET_NASAL_END - 0.06f, ONSET_NASAL_END + 0.02f, phs));
+                jW = shape * sstep (ONSET_NASAL_END - 0.05f, ONSET_NASAL_END + 0.01f, phs)
+                     * (1 - sstep (ONSET_J_END - 0.08f, ONSET_J_END + 0.04f, phs));
+                amp = std::max (amp, std::max (0.4f * nasalW, 0.6f * jW)); // nn ja jj kuuluvat, vaikka voimakkuuskäyrä olisi vielä matala
+            }
             if (vc.flutterHz > 0)
                 amp *= 1 - vc.flutterDepth * (0.5f + 0.5f * std::sin (2 * pi * vc.flutterHz * (float) v.tNote));
+            if (vc.flutter.n > 0)
+                amp *= 1 - 0.8f * clampf (vc.flutter.eval (phs), 0, 1) * (0.5f + 0.5f * std::sin (2 * pi * 27.0f * (float) v.tNote));
+            const float nasalNNow = vc.nasalN.n > 0 ? clampf (vc.nasalN.eval (phs), 0, 1) : 0.0f;
             float mouth = clampf (vc.mouth.eval (phs), 0, 1);
-            const float breathT = std::max (0.0f, vc.breath.eval (phs)) * p.breath * 2.0f;
-            const float roughT = clampf (vc.rough.eval (phs) + p.rough + 0.4f * w, 0, 1);
+            mouth = std::max (mouth, 0.92f * nasalW);
+            mouth = lerp (mouth, 0.35f, jW);
+            const float breathT = std::max (0.0f, vc.breath.eval (phs)) * p.breath * 2.0f + 1.3f * jW * scr;
+            const float roughT = clampf (vc.rough.eval (phs) + p.rough + 0.4f * w + (0.5f * jW + 0.25f * nasalW) * scr, 0, 1);
             const float voicedT = clampf (vc.voiced.eval (phs), 0, 1);
-            const float chaosT = clampf (p.chaos + 0.6f * w + 0.3f * roughT * roughT, 0, 1);
+            const float chaosT = clampf (p.chaos + 0.6f * w + 0.3f * roughT * roughT + 0.35f * jW * scr, 0, 1);
 
             if (p.gateOn && (mode == gateMouth || mode == gateChop || mode == gateRetrig))
             {
@@ -845,7 +882,17 @@ private:
             for (int i = 0; i < 4; ++i)
             {
                 float hz = (i < 3 ? fts[i]->eval (phs) : 5600.0f) * v.vF[i];
-                hz = std::exp (lerp (std::log (hz), std::log (mTarget[i]), ms * 0.8f));
+                // suu kiinni: m-formantit; alun nasaalivaiheessa n (korkea F2), jotta siirtymä
+                // kulkee n → j eikä m → u ("muau", kuuntelupalaute)
+                static const float nTarget[4] = { 300, 2100, 3000, 5000 };
+                const float closedHz = std::exp (lerp (std::log (mTarget[i]), std::log (nTarget[i]), std::max (nasalW, nasalNNow)));
+                hz = std::exp (lerp (std::log (hz), std::log (closedHz), ms * 0.8f));
+                if (jW > 0 && i < 3) // j/i: matala F1, korkea F2 ja F3
+                {
+                    static const float jTarget[3] = { 450, 2700, 3500 };
+                    const float tgt = i == 0 ? std::min (hz, jTarget[0]) : std::max (hz, jTarget[i]);
+                    hz = std::exp (lerp (std::log (hz), std::log (tgt), jW));
+                }
                 logF[i] = std::log (hz * fscale);
             }
             // outous: vokaaliavaruuden ekstrapolointi + huojunta
@@ -867,12 +914,13 @@ private:
             for (int i = 0; i < 4; ++i)
             {
                 const float hz = clampf (std::exp (v.fSm[i].lp (logF[i], fc)), 80.0f, nyq);
-                const float bw = bwBase[i] * (1 - 0.8f * w) * (1 + 0.6f * ms) * (hz / 1000.0f * 0.3f + 0.7f);
+                // oikeissa maukaisuissa leveämmät formantit (kapeat "soivat", kuuntelupalaute)
+                const float bw = bwBase[i] * (vc.g1.n > 0 ? REAL_BW : 1.0f) * (1 - 0.8f * w) * (1 + 0.6f * ms) * (hz / 1000.0f * 0.3f + 0.7f);
                 const float q = clampf (hz / std::max (20.0f, bw), 0.7f, 25.0f);
                 if (i < 3) { v.f[i].set (std::tan (pi * hz / sr), 1.0f / q); v.fk[i] = 1.0f / q; }
                 else
                 {
-                    const float qh = (vc.air > 0.5f ? 1.4f : 3.0f) * (1 + 3 * w);
+                    const float qh = (vc.air > 0.5f ? 1.4f : (vc.g1.n > 0 ? 1.8f : 3.0f)) * (1 + 3 * w);
                     v.hi[0].set (std::tan (pi * hz / sr), 1.0f / qh);
                     v.hi[1].set (std::tan (pi * std::min (nyq, hz * 1.38f) / sr), 1.0f / qh);
                 }
@@ -918,7 +966,7 @@ private:
                 if (mode == gateAmp) a *= 1 - p.gateDepth * (1 - gateBuf[(size_t) s]);
 
                 float src = v.g1.tick (inc1);
-                src = v.srcLp.lp (src, srcC) * SRC_LP_MIX + src * (1 - SRC_LP_MIX);
+                src = v.srcLp2.lp (v.srcLp.lp (src, srcC), srcC) * SRC_LP_MIX + src * (1 - SRC_LP_MIX);
                 if (v.g1.newPeriod)
                 {
                     // jaksokohtainen vaihtelu: jitter, shimmer, alisävel, kaaos
@@ -953,7 +1001,7 @@ private:
                 for (int i = 0; i < 3; ++i) { v.f[i].lp (xin); x += v.fg[i] * v.fk[i] * v.f[i].bpOut; }
                 x += FORMANT_DIRECT * src; // suora reitti vain äänilähteelle: valkoinen kohina ohi formanttien kuulosti napsahdukselta
                 x = v.f0Hp.hp (x);
-                const float hx = src * HI_SRC + nz * (0.3f + 3.0f * vc.air);
+                const float hx = src * HI_SRC + nz * (HI_NOISE + 3.0f * vc.air);
                 v.hi[0].lp (hx);
                 v.hi[1].lp (hx);
                 x += hiGain * (0.5f * v.hi[0].bpOut + 0.3f * v.hi[1].bpOut);

@@ -74,12 +74,14 @@ private:
 class TrajectoryView : public juce::Component
 {
 public:
-    TrajectoryView (juce::AudioProcessorValueTreeState& s, miau::Telemetry& t) : apvts (s), tele (t) {}
+    TrajectoryView (juce::AudioProcessorValueTreeState& s, miau::Telemetry& t, std::function<const miau::Vocalization*()> w)
+        : apvts (s), tele (t), getWritten (std::move (w)) {}
     void paint (juce::Graphics&) override;
 
 private:
     juce::AudioProcessorValueTreeState& apvts;
     miau::Telemetry& tele;
+    std::function<const miau::Vocalization*()> getWritten;
 };
 
 // Gate-askeleet: 16 nappia, soiva askel korostettuna
@@ -114,7 +116,8 @@ private:
     MiauLookAndFeel lnf;
     juce::TooltipWindow tooltips { this, 600 };
     juce::ComboBox presetBox;
-    juce::Label hint;
+    juce::Label hint, textLabel;
+    juce::TextEditor meowText;
     TrajectoryView trajectory;
     Section voice { u8 ("ÄÄNTELY") }, time { "AIKA" }, weird { "OUTOUS" }, gate { "TRANCEGATE" }, out { "ULOS" };
     StepRow steps;

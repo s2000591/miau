@@ -2,6 +2,7 @@
 // Ei tarvitse JUCEa:  g++ -O2 -std=c++17 tools/render.cpp -o render && ./render demos
 #include "../Source/Engine.h"
 #include "../Source/SafetyChain.h"
+#include "../Source/TextMeow.h"
 #include <cstdio>
 #include <algorithm>
 #include <functional>
@@ -158,6 +159,25 @@ int main (int argc, char** argv)
             scene (dir, std::string ("11_synteesi_") + (ty == 6 ? "ruoka" : ty == 7 ? "harjaus" : "yksin"), p,
                    notes ({ { 0.1, 0.3, nn, 0.9f } }), vc.dur + 0.4);
         }
+    }
+    { // 13. kirjoitetut maukaisut (sävelkaari Miau-tyypin tyypillisimmästä)
+        const char* texts[] = { "nnjjiaau", "njjnnauu", "nnjjiAAu", "mrrrau", "njiiiaaaauu", "muau" };
+        std::vector<std::unique_ptr<WrittenMeow>> ws;
+        for (auto* t : texts) ws.push_back (buildWrittenMeow (t, vocFor (0, 0)));
+        EngineParams p;
+        p.holdMode = holdOnce; p.variation = 0.3f; p.room = 0.1f; p.transpose = 0;
+        std::vector<Ev> ev;
+        for (int i = 0; i < 6; ++i) { ev.push_back ({ 0.2 + i * 1.1, 74, 0.85f, true }); ev.push_back ({ 0.5 + i * 1.1, 74, 0, false }); }
+        scene (dir, "13_kirjoitetut", p, ev, 7.0, 140, [&ws] (double t, EngineParams& q)
+               { q.written = &ws[(size_t) std::clamp ((int) ((t - 0.15) / 1.1), 0, 5)]->voc; });
+    }
+    { // 14. "nau" toisto-gatella
+        auto w = buildWrittenMeow ("nau", vocFor (0, 0));
+        EngineParams p;
+        p.gateOn = true; p.gateMode = gateRetrig; p.gateLen = 0.9f; p.variation = 0.6f; p.room = 0.12f; p.transpose = 0;
+        p.written = &w->voc;
+        const double bar = 60.0 / 140 * 4;
+        scene (dir, "14_nau_gate", p, notes ({ { 0.0, bar * 2, 74, 0.8f }, { bar * 2, bar * 2, 77, 0.8f } }), bar * 4 + 0.4);
     }
     return 0;
 }

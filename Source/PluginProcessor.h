@@ -3,12 +3,15 @@
 #include "Engine.h"
 #include "Params.h"
 #include "SafetyChain.h"
+#include "TextMeow.h"
 
-class MiauProcessor : public juce::AudioProcessor
+class MiauProcessor : public juce::AudioProcessor,
+                      private juce::AudioProcessorValueTreeState::Listener,
+                      private juce::AsyncUpdater
 {
 public:
     MiauProcessor();
-    ~MiauProcessor() override = default;
+    ~MiauProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -37,10 +40,23 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     miau::Telemetry& telemetry() { return engine.tele; }
 
+    // Kirjoitettu maukaisu: teksti tallentuu tilaan (ValueTree-ominaisuus), liikerata
+    // rakennetaan viestisäikeessä ja vaihdetaan äänisäikeelle atomisella osoittimella.
+    void setMeowText (const juce::String& text);
+    juce::String getMeowText() const { return apvts.state.getProperty ("meowText", "").toString(); }
+    const miau::Vocalization* writtenVoc() const { return written.load(); }
+
 private:
     miau::EngineParams readParams() const;
     float p (const char* pid) const { return apvts.getRawParameterValue (pid)->load(); }
 
+    void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
+    void handleAsyncUpdate() override { rebuildWritten(); }
+    void rebuildWritten();
+
+    std::atomic<const miau::Vocalization*> written { nullptr };
+    // vanhat rakennelmat pidetään elossa (soiva ääni voi vielä käyttää niitä); pieniä
+    std::vector<std::unique_ptr<miau::WrittenMeow>> writtenKeep;
     miau::Engine engine;
     kh::SafetyChain safety;
     int currentProgram = 0;
