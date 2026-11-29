@@ -31,6 +31,7 @@ juce_add_plugin(Miau
 target_sources(Miau PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
+target_include_directories(Miau PRIVATE lib/kirjasto/include)
 
 target_compile_definitions(Miau PUBLIC
     MI_VERSION="${PROJECT_VERSION}"
@@ -55,7 +56,7 @@ if(MI_BUILD_TESTS)
         tests/RenderTest.cpp
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp)
-    target_include_directories(RenderTest PRIVATE Source)
+    target_include_directories(RenderTest PRIVATE Source lib/kirjasto/include)
     target_compile_definitions(RenderTest PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 MI_NO_PLUGIN_ENTRY=1 MI_VERSION="${PROJECT_VERSION}")
     target_link_libraries(RenderTest PRIVATE
