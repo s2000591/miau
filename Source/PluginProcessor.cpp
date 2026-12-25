@@ -136,11 +136,18 @@ void MiauProcessor::setImprint (const miau::Imprint& curve)
     if (curve.valid())
     {
         data.setProperty ("duration", curve.duration, nullptr);
+        if (curve.hasTone) data.setProperty ("toneVersion", 1, nullptr);
         for (size_t i = 0; i < curve.pitch.size(); ++i)
         {
             juce::ValueTree point ("POINT");
             point.setProperty ("pitch", curve.pitch[i], nullptr);
             point.setProperty ("energy", curve.energy[i], nullptr);
+            if (curve.hasTone)
+            {
+                point.setProperty ("air", curve.air[i], nullptr);
+                for (size_t k = 0; k < curve.partial.size(); ++k)
+                    point.setProperty (juce::Identifier ("h" + juce::String ((int) k + 1)), curve.partial[k][i], nullptr);
+            }
             data.appendChild (point, nullptr);
         }
     }
@@ -148,10 +155,15 @@ void MiauProcessor::setImprint (const miau::Imprint& curve)
     if (old.isValid()) apvts.state.removeChild (old, nullptr);
     if (curve.valid()) apvts.state.appendChild (data, nullptr);
     readImprint();
-    auto* amount = apvts.getParameter (mi::id::trace);
-    amount->beginChangeGesture();
-    amount->setValueNotifyingHost (curve.valid() ? 1.0f : 0.0f);
-    amount->endChangeGesture();
+    auto setAmount = [this] (const char* id, bool active)
+    {
+        auto* amount = apvts.getParameter (id);
+        amount->beginChangeGesture();
+        amount->setValueNotifyingHost (active ? 1.0f : 0.0f);
+        amount->endChangeGesture();
+    };
+    setAmount (mi::id::trace, curve.valid());
+    setAmount (mi::id::tone, curve.valid() && curve.hasTone);
 }
 
 float MiauProcessor::imprintDuration() const
@@ -168,6 +180,7 @@ void MiauProcessor::readImprint()
     {
         const float duration = (float) (double) data.getProperty ("duration");
         if (duration >= .07f && duration <= 8.01f) tmp.duration = duration;
+        tmp.hasTone = tmp.valid() && (int) data.getProperty ("toneVersion", 0) == 1;
         for (int i = 0; i < miau::Imprint::count; ++i)
         {
             const auto point = data.getChild (i);
@@ -180,6 +193,20 @@ void MiauProcessor::readImprint()
             }
             tmp.pitch[(size_t) i] = pitch;
             tmp.energy[(size_t) i] = energy;
+            // Vanha projekti tai vajaa sointidata säilyttää toimivan kaaren.
+            if (tmp.hasTone)
+            {
+                const auto readLevel = [&] (const juce::Identifier& key)
+                {
+                    const float x = (float) (double) point.getProperty (key, -1.0);
+                    if (x >= 0 && x <= 1.001f) return x;
+                    tmp.hasTone = false;
+                    return 0.0f;
+                };
+                tmp.air[(size_t) i] = readLevel ("air");
+                for (size_t k = 0; k < tmp.partial.size(); ++k)
+                    tmp.partial[k][(size_t) i] = readLevel (juce::Identifier ("h" + juce::String ((int) k + 1)));
+            }
         }
     }
     const juce::SpinLock::ScopedLockType sl (slotLock);
@@ -216,6 +243,7 @@ miau::EngineParams MiauProcessor::preview (miau::Phrase (&phrases)[3], bool seco
     for (int k = 0; k < numSlots; ++k)
         m.mWritten[k] = phrases[k].capture (slotText[k].get (second), slotParams[k].type);
     m.trace = e.trace;
+    m.tone = e.tone;
     m.imprint = imprint;
     return m;
 }
@@ -241,6 +269,7 @@ miau::EngineParams MiauProcessor::readParams() const
 {
     auto e = paramsFrom ([this] (const char* pid) { return p (pid); });
     e.trace = p (mi::id::trace);
+    e.tone = p (mi::id::tone);
     return e;
 }
 
@@ -331,6 +360,7 @@ void MiauProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         auto m = miau::morphParams (slotAudio, count, p (mi::id::morph));
         m.volumeDb = ep.volumeDb; // voimakkuus pysyy aina säätimessä
         m.trace = ep.trace;
+        m.tone = ep.tone;
         ep = m;
     }
     ep.imprint = audioImprint;

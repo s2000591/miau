@@ -394,7 +394,7 @@ struct EngineParams
     const Vocalization* written = nullptr; // kirjoitettu maukaisu (TextMeow.h), nullptr = pois
 
     Imprint imprint;
-    float trace = 0;
+    float trace = 0, tone = 0;
     Cat cat = cats[0], partner = cats[2];
     float mood = 0, freeze = 0, vowel = 0.5f, fur = 0, chatter = 0;
     int conversation = solo;
@@ -668,8 +668,48 @@ struct Frame
           a0, a1, breathC, chaosT, roughT, voicedT, breathT, fur;
 };
 
+// Soivan kurkun osasävelet. Vaihe kulkee saman pulssin mukana kuin
+// formanttimallissa. Kohina ja äänihuulten vaihtelu syntyvät soitettaessa.
+struct ToneModel
+{
+    std::array<float, Imprint::harmonics> level {};
+    float amount = 0, air = 0;
+
+    void follow (const Imprint& curve, float phase, float mix, float f0, float sr, float dt)
+    {
+        const float c = 1 - std::exp (-dt / .004f);
+        amount += c * (mix - amount);
+        air += c * (Imprint::at (curve.air, phase) - air);
+        for (size_t i = 0; i < level.size(); ++i)
+        {
+            const float edge = clampf ((.44f - f0 * (float) (i + 1) / sr) * 20, 0, 1);
+            const float a = Imprint::at (curve.partial[i], phase);
+            level[i] += c * (a - level[i]);
+            // Ylärajan ylittävä osasävel vaimenee heti myös sävelhypyn jälkeen.
+            level[i] = std::min (level[i], edge);
+        }
+    }
+
+    float signal (float phase, float amp, float inc) const
+    {
+        const float c = std::cos (2 * pi * phase), s = std::sin (2 * pi * phase);
+        float u = c, v = s, sum = 0;
+        for (size_t i = 0; i < level.size(); ++i)
+        {
+            // Perustaajuuden säätövälin lisäksi huomioi jakson huojunta.
+            const float edge = clampf ((.47f - inc * (float) (i + 1)) * 20, 0, 1);
+            sum += edge * level[i] * v;
+            const float tmp = u * c - v * s;
+            v = u * s + v * c;
+            u = tmp;
+        }
+        return sum * (.25f + .07f * amp);
+    }
+};
+
 struct Voice
 {
+    ToneModel tone;
     Imprint imprint;
     Frame frame {};
     bool second = false, answering = false;
@@ -844,6 +884,7 @@ private:
     {
         v.active = true; v.held = ! answering; v.releasing = answering;
         v.imprint = p.imprint;
+        v.tone = {};
         v.second = answering || (p.conversation == alternate && turn);
         if (p.conversation == alternate) turn = ! turn;
         v.answering = answering;
@@ -1108,6 +1149,13 @@ private:
         if (vc.kind != Kind::purr) f0 *= st2ratio (v.drift);
         f0 = clampf (f0, 8.0f, sr * 0.2f);
 
+        // Säilytä myös käyttäjän teksti ja tahtiin sulkeutuva suu.
+        const bool canTrace = v.imprint.valid() && v.imprint.hasTone && vc.kind == Kind::voiced && vc.noteTrackMin < .5f;
+        const float target = canTrace ? clampf (p.tone, 0, 1) * (vc.written ? .35f : 1) : 0;
+        if (target > 0 || v.tone.amount > .00001f)
+            v.tone.follow (v.imprint, phs, target, f0, sr, ctlDt);
+        else v.tone.amount = 0;
+        const float colour = v.tone.amount;
         float amp = ended ? 0.0f : std::max (0.0f, vc.amp.eval (phs));
         // RÄÄKÄISY: maukaisun alku vaiheittain, kuten oikeissa kissoissa: nn (nasaali,
         // suu kiinni) → jj/i (suu puoliksi auki, korkea F2, kohinaa, karheutta) → a.
@@ -1137,8 +1185,12 @@ private:
         float mouth = clampf (vc.mouth.eval (vowelPh), 0, 1);
         mouth = std::max (mouth, 0.92f * nasalW);
         mouth = lerp (mouth, 0.35f, jW);
+        // Yläkaistan vaimeneminen seuraa tuonnissa jo osasäveliä.
+        // Vältä saman sulun lisäämistä uudelleen vanhasta suukäyrästä.
+        mouth *= 1 - .93f * colour;
         const float breathT = std::max (0.0f, vc.breath.eval (phs)) * p.breath * 2.0f * cat.air * (1 + .45f * std::abs (mood)) + 1.3f * jW * scr;
-        const float roughT = clampf (vc.rough.eval (phs) + cat.rasp + .36f * angry + p.rough + 0.4f * w + (0.5f * jW + 0.25f * nasalW) * scr, 0, 1);
+        float roughT = clampf (vc.rough.eval (phs) + cat.rasp + .36f * angry + p.rough + 0.4f * w + (0.5f * jW + 0.25f * nasalW) * scr, 0, 1);
+        roughT = lerp (roughT, clampf (p.rough + .33f * v.tone.air + cat.rasp, 0, 1), colour);
         const float voicedT = clampf (vc.voiced.eval (phs), 0, 1);
         const float chaosT = clampf (p.chaos + 0.6f * w + 0.3f * roughT * roughT + 0.35f * jW * scr, 0, 1);
 
@@ -1328,7 +1380,13 @@ private:
                 v.hi[1].lp (hx);
                 x += q.hiGain * (0.5f * v.hi[0].bpOut + 0.3f * v.hi[1].bpOut);
 
-
+                if (v.tone.amount > 0)
+                {
+                    const float voiced = v.tone.signal (v.g1.phase, v.g1.amp, q.inc1 * v.g1.perMul);
+                    const float hiss = (.0035f + .097f * v.tone.air) * p.breath * 2;
+                    const float airy = (v.noiseLp.z - .3f * noise) * hiss;
+                    x = lerp (x, voiced + airy, .96f * v.tone.amount);
+                }
                 if (std::abs (q.combFb) > 1e-4f)
                 {
                     float rp = (float) v.combPos - q.combDelay;
@@ -1346,7 +1404,9 @@ private:
                 { const float pw = x * x; v.agcEnv += (pw > v.agcEnv ? agcAtt : agcC) * (pw - v.agcEnv); }
                 const float want = clampf (std::pow (AGC_TARGET / (v.agcEnv + 1e-7f), 0.42f), 0.003f, 8.0f);
                 v.agcGain += agcG * (want - v.agcGain);
-                x *= v.agcGain;
+                // Mitattu suun liike sisältää jo äänekkyyden muutokset.
+                // Vähennä automaattisen tasonsäädön pumppausta täysellä lainalla.
+                x *= lerp (v.agcGain, 1.0f, .78f * v.tone.amount);
                 x = v.mouthLp.lp (x, q.mouthC) * q.mouthGain;
                 if (q.fur > .0001f)
                 {

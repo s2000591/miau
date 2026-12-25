@@ -6,13 +6,17 @@
 
 namespace miau
 {
-// Äänitteestä jää kaksi normalisoitua käyrää ja kesto. Ei polkua eikä PCM:ää.
+// Äänitteestä jäävät normalisoidut ohjauskäyrät ja kesto. Ei polkua eikä PCM:ää.
 struct Imprint
 {
     static constexpr int count = 48;
     using Curve = std::array<float, count>;
     Curve pitch {}, energy {};
     float duration = 0;
+    static constexpr int harmonics = 10;
+    std::array<Curve, harmonics> partial {};
+    Curve air {};
+    bool hasTone = false;
     bool valid() const { return duration > 0; }
 
     static float at (const Curve& c, float phase)
@@ -52,10 +56,67 @@ inline float fundamental (const float* x)
     return 0;
 }
 
+// Mittaa paikalliset osasävelet alkuperäisellä näytetaajuudella.
+// Kapea kolmen taajuuden mittaus sietää pientä perussävelen huojuntaa.
+// Vain suhteelliset voimakkuudet jäävät talteen. Vaihe on synteesin oma.
+inline void measureTone (Imprint& out, size_t i, const float* data, int length,
+                         double rate, double time, double f0)
+{
+    const int n = (int) (.026 * rate);
+    const int offset = std::clamp ((int) (time * rate) - n / 2, 0, length - n);
+    constexpr double turn = 6.283185307179586;
+    const auto* x = data + offset;
+    std::vector<double> window ((size_t) n);
+    const int lag = std::max (1, (int) std::round (rate / f0));
+    double diff = 0, power = 0;
+    for (int j = 0; j < n; ++j)
+    {
+        const double w = .5 - .5 * std::cos (turn * j / (n - 1));
+        window[(size_t) j] = x[j] * w;
+        if (j >= lag)
+        {
+            const double a = x[j], b = x[j - lag];
+            diff += w * (a - b) * (a - b);
+            power += w * (a * a + b * b);
+        }
+    }
+    out.air[i] = (float) std::clamp (diff / (power + 1.e-12), 0., 1.);
+    double total = 0;
+    for (int k = 0; k < Imprint::harmonics; ++k)
+    {
+        const double center = f0 * (k + 1);
+        if (center > std::min (rate * .48, 7600.)) break;
+        double band = 0;
+        for (int side : { -1, 0, 1 })
+        {
+            const double theta = turn * (center + side * std::min (.23 * f0, 40.)) / rate;
+            const double c = std::cos (theta), s = std::sin (theta);
+            double u = 1, v = 0, re = 0, im = 0;
+            for (double y : window)
+            {
+                re += y * u;
+                im += y * v;
+                const double t = u * c - v * s;
+                v = u * s + v * c;
+                u = t;
+            }
+            band += re * re + im * im;
+        }
+        total += band;
+        out.partial[(size_t) k][i] = (float) std::sqrt (band);
+    }
+    const float norm = (float) (1. / std::sqrt (total + 1.e-16));
+    for (auto& level : out.partial) level[i] *= norm;
+}
+
 // Ainoastaan tiedoston tuonnissa. Lyhyt monoääni, vähintään 80 ms, enintään 8 s.
 inline Imprint analyse (const float* data, int length, double rate)
 {
     if (! data || ! (rate >= 8000 && rate <= 192000) || length < .08 * rate || length > 8 * rate) return {};
+    // Osasävelanalyysi lukee myös alinäytteistyksessä keskiarvoistettavat
+    // arvot sellaisinaan. Hylkää viallinen liukulukudata ennen molempia.
+    for (int j = 0; j < length; ++j)
+        if (! std::isfinite (data[j]) || std::abs (data[j]) > 32) return {};
     const int n = (int) (12000.0 * length / rate);
     std::vector<float> x ((size_t) n);
     float dc = 0, peak = 0;
@@ -67,7 +128,6 @@ inline Imprint analyse (const float* data, int length, double rate)
         float sample = 0;
         for (int j = from; j < to; ++j) sample += data[j];
         sample /= (float) (to - from);
-        if (! std::isfinite (sample) || std::abs (sample) > 32) return {};
         dc += .034f * (sample - dc);
         x[(size_t) i] = sample - dc;
         peak = std::max (peak, std::abs (sample - dc));
@@ -122,9 +182,11 @@ inline Imprint analyse (const float* data, int length, double rate)
         const size_t j = first + (i * (last - first) + 23) / (Imprint::count - 1);
         const size_t lo = j == first ? j : j - 1, hi = j == last ? j : j + 1;
         const float median = std::clamp (hz[j], std::min (hz[lo], hz[hi]), std::max (hz[lo], hz[hi]));
+        measureTone (out, i, data, length, rate, .01 * (double) j + .01667, hz[j]);
         out.pitch[i] = std::clamp (12 * std::log2 (median / ref), -12.0f, 12.0f);
         out.energy[i] = std::sqrt ((power[lo] + 2 * power[j] + power[hi]) / (4 * loudest));
     }
+    out.hasTone = true;
     out.energy.front() = out.energy.back() = 0;
     return out;
 }

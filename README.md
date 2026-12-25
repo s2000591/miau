@@ -4,6 +4,12 @@ Kissaäänisyntikka (VST3). Maukaisujen liikeradat on poimittu oikeista kissoist
 
 Ääni syntetisoidaan kokonaan, eikä pluginissa ole näytteitä. Jokainen ääntely on **liikerata**: avainkehyksiä sävelkaarelle, formanteille (vokaaleille), voimakkuudelle, suun asennolle, henkäykselle ja karheudelle. **Toistopää** kulkee liikerataa pitkin. Koska aika on erotettu sävelestä ja vokaaleista, hidastettu *miau* kuulostaa *miiiaaauuu*:lta eikä nauhan hidastukselta.
 
+## Oma sointi 0.6.0
+
+Aiemmassa [kuuntelukokeessa](docs/kuuntelukoe-2026-12-25.md) kissa sai jo oikean sävelkaaren, mutta esimerkiksi lyhyen pyynnön ylä-äänet jäivät liian voimakkaiksi. **Oma sointi** ohjaa nyt kymmentä osasäveltä ja äänen epäsäännöllisyyttä maukaisun edetessä. Kokeile samaa aluketta ensin säädin nollassa ja sitten täysillä. **Oma kaari** voi pysyä täysillä molemmissa.
+
+Vanha projekti säilyttää aiemman sointinsa. Saat uuden ohjauksen käyttöön tuomalla WAV-tiedoston uudelleen. [Toteutus, viisi A/B-paria ja vertailu 13 muuhun kissaan](docs/oma-sointi.md).
+
 ## Kissakuoro 0.5.0
 
 Aloita presetistä **Paju ja Rontti**. Paina yhtä kosketinta ja anna kissojen puhua. Kirjoita sitten kenttään `nii? | MRRRau!`. Pystyviiva erottaa repliikit. Kysymysmerkki nostaa loppua ja huutomerkki laskee sitä. Jos vastaukselle ei ole omaa tekstiä, kumpikin käyttää samaa sanaa. Kummallekin on tilaa 40 merkkiä. Sävelkaaren syvyys vaikuttaa myös välimerkkeihin.
@@ -24,10 +30,10 @@ Vastaus käyttää kaksi kahdeksasta äänestä. Kaverin kertamaukaisu kuuluu my
 
 1. Rajaa yksi mahdollisimman puhdas maukaisu WAV-tiedostoon (mono tai stereo, 8–192 kHz, 0,08–8 s).
 2. Pudota tiedosto ikkunaan tai paina **Tuo maukaisu**. Uusi hyväksytty käyrä korvaa edellisen. Epäonnistunut tuonti säilyttää vanhan käyrän.
-3. Soita uusi nuotti. **Oma kaari** on tuonnin jälkeen täysillä. Liu'uta sitä nollaan verrataksesi tuontia alkuperäiseen. **Kerta** sopii kokonaisen maukaisun kuunteluun.
-4. Kokeile samaa ääntä eri kissalla tai kirjoita uusi sana. Tehdaspresetin vaihto nollaa määrän, joten nosta Oma kaari takaisin. **Poista** tyhjentää käyrän.
+3. Soita uusi nuotti. **Oma kaari** ja **Oma sointi** ovat tuonnin jälkeen täysillä. Ensimmäinen määrää sävelen liikkeen, voimakkuuden ja keston. Toinen määrää, kuinka paljon osasävelet ja karheus seuraavat tuotua ääntä. **Kerta** sopii kokonaisen maukaisun kuunteluun.
+4. Kokeile samaa ääntä eri kissalla tai kirjoita uusi sana. Tehdaspresetin vaihto nollaa molemmat määrät. Nosta haluamasi säädin takaisin. **Poista** tyhjentää tuodut käyrät.
 
-Tiedosto analysoidaan paikallisesti taustasäikeessä. Stereoäänestä käytetään voimakkaampaa kanavaa. Projektiin jäävät kesto sekä 48 pistettä sävelkorkeudelle ja 48 voimakkuudelle. Tiedostoa ja sen sijaintia ei tallenneta. Käyrä on yhteinen instanssin kaikille lokeroille. MIDI määrää edelleen perussävelen. Kirjoitetun sanan tauot ja painotukset säilyvät.
+Tiedosto analysoidaan paikallisesti taustasäikeessä. Stereoäänestä käytetään voimakkaampaa kanavaa. Projektiin jäävät kesto ja 48 pistettä kutakin ohjauskäyrää kohden. Tiedostoa ja sen sijaintia ei tallenneta. Käyrä on yhteinen instanssin kaikille lokeroille. MIDI määrää edelleen perussävelen. Kirjoitetun sanan tauot ja painotukset säilyvät.
 
 Tunnistin hakee jaksollisuutta noin 120–1 200 Hz:n alueelta ja arvioi oktaavivirheitä mediaanin avulla. Useat kissat, puhe, taustahäly, matala kehräys ja suuret hypyt voivat tuottaa virhetulkintoja. Tuonti ei tunnista eläinlajia. Se lainaa äänen liikkeen, ja äänenväri syntyy yhä Miaussa.
 
@@ -114,7 +120,7 @@ Kaikissa säätimissä on tooltip.
 
 Morph liukuu kahden (A–B) tai kolmen (A–B–C) **lokeron** välillä yhdellä säätimellä, jota voi automatisoida. Lokeroon valitaan tehdaspresetti tai **Tallenna nykyiset säädöt tähän**. Lokerot tallentuvat projektin mukana.
 
-Kun Morph on päällä, ääni tulee lokeroista eivätkä muut säätimet vaikuta, paitsi Voimakkuus ja Oma kaari. Lokeron muokkaus: **→ säätimiin** lataa lokeron säätimiin ja laittaa Morphin pois, jotta muokkaukset kuuluvat. Kun ääni on valmis, valitse lokerosta *Tallenna nykyiset säädöt tähän* ja laita Morph takaisin päälle.
+Kun Morph on päällä, ääni tulee lokeroista eivätkä muut säätimet vaikuta, paitsi Voimakkuus, Oma kaari ja Oma sointi. Lokeron muokkaus: **→ säätimiin** lataa lokeron säätimiin ja laittaa Morphin pois, jotta muokkaukset kuuluvat. Kun ääni on valmis, valitse lokerosta *Tallenna nykyiset säädöt tähän* ja laita Morph takaisin päälle.
 
 Miten liukuminen toimii:
 - **Jatkuvat säätimet** liukuvat tasaisesti. Venytys, Koko ja Pitoalue liukuvat suhteessa (geometrisesti), joten 0.3× → 3× kuulostaa tasaiselta.

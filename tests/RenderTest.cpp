@@ -28,8 +28,14 @@ int main (int argc, char** argv)
                 juce::String error;
                 auto curve = ImprintPanel::readWave (file, error);
                 if (! curve.valid()) continue;
+                if (! curve.hasTone) return 1;
                 for (size_t j = 0; j < curve.pitch.size(); ++j)
-                    if (! (std::abs (curve.pitch[j]) <= 12 && curve.energy[j] >= 0 && curve.energy[j] <= 1.001f)) return 1;
+                {
+                    if (! (std::abs (curve.pitch[j]) <= 12 && curve.energy[j] >= 0 && curve.energy[j] <= 1.001f
+                           && curve.air[j] >= 0 && curve.air[j] <= 1)) return 1;
+                    for (const auto& partial : curve.partial)
+                        if (! (partial[j] >= 0 && partial[j] <= 1.001f)) return 1;
+                }
                 ++valid;
             }
             std::printf ("%s  %d / %d\n", directory.getFileName().toRawUTF8(), valid, paths.size());
@@ -141,8 +147,29 @@ int main (int argc, char** argv)
         auto params = proc.preview (copies);
         if (! params.imprint.valid() || params.trace < .99f || std::abs (params.imprint.energy[7] - .83f) > .001f
             || std::abs (params.imprint.pitch[7] - 4) > .001f) ++failures;
+        if (params.imprint.hasTone || params.tone != 0) ++failures;
+        curve.hasTone = true;
+        curve.partial[2][7] = .61f;
+        curve.air[7] = .53f;
+        proc.setImprint (curve);
+        if (proc.preview (copies).tone != 1) ++failures;
+        proc.apvts.getParameter (mi::id::tone)->setValueNotifyingHost (.4f);
+        proc.getStateInformation (state);
         proc.setImprint ({});
-        std::puts ("Oma kaari ja tilan palautus tarkistettu");
+        if (proc.preview (copies).tone != 0) ++failures;
+        proc.setStateInformation (state.getData(), (int) state.getSize());
+        params = proc.preview (copies);
+        if (! params.imprint.hasTone || std::abs (params.tone - .4f) > .001f
+            || std::abs (params.imprint.partial[2][7] - .61f) > .001f
+            || std::abs (params.imprint.air[7] - .53f) > .001f) ++failures;
+        proc.apvts.state.getChildWithName ("IMPRINT").getChild (7).removeProperty ("h3", nullptr);
+        proc.getStateInformation (state);
+        proc.setImprint ({});
+        proc.setStateInformation (state.getData(), (int) state.getSize());
+        params = proc.preview (copies);
+        if (! params.imprint.valid() || params.imprint.hasTone) ++failures;
+        proc.setImprint ({});
+        std::puts ("Oma kaari, Oma sointi ja tilan palautus tarkistettu");
     }
 
     if (argc > 1)

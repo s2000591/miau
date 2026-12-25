@@ -520,6 +520,7 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     knob (weird, mi::id::fur, "Turkki", "Nostaa läsnäoloa 5 kHz:n ympärillä ja pyöristää korkeinta suhinaa. Kokeile 0,8.", 74);
 
     knob (weird, mi::id::trace, "Oma kaari", "Lainaa tuodulta kissalta sävelkaari, voimakkuus ja kesto. MIDI määrää edelleen perussävelen. Yhteinen kaikille lokeroille.", 82);
+    knob (weird, mi::id::tone, "Oma sointi", "Lainaa tuodulta kissalta osasävelten liike ja käheys. Nollassa kuulet alkuperäisen synteesin. Yhteinen kaikille lokeroille.", 84);
     imprintPanel = &weird.add (std::make_unique<ImprintPanel> (p), 255);
 
     toggle (gate, mi::id::gateOn, "GATE", "Trancegate päälle/pois. Tahti seuraa isäntäohjelman tempoa.", 70);

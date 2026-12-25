@@ -132,13 +132,51 @@ int main()
     check (! analysis::analyse (silence.data(), 24000, 48000).valid(), "hiljainen WAV");
     check (! analysis::analyse (silence.data(), 24000, 0).valid(), "virheellinen näytetaajuus");
     check (! analysis::analyse (silence.data(), 24000, 800).valid(), "liian pieni näytetaajuus");
-    check (analysis::analyse (ref.data(), 96000, 48000).valid(), "oman synteesin analyysi");
+    const auto fresh = analysis::analyse (ref.data(), 96000, 48000);
+    check (fresh.valid() && fresh.hasTone, "oman synteesin analyysi");
+    for (size_t j = 0; j < fresh.air.size(); ++j)
+    {
+        check (fresh.air[j] >= 0 && fresh.air[j] <= 1, "epäsäännöllisyys");
+        float power = 0;
+        for (const auto& partial : fresh.partial)
+        {
+            check (partial[j] >= 0 && partial[j] <= 1.001f, "osasävelen rajat");
+            power += partial[j] * partial[j];
+        }
+        check (std::abs (power - 1) < .001f, "osasävelten normalisointi");
+    }
+    {
+        EngineParams t;
+        t.imprint = fresh;
+        t.trace = 1;
+        t.variation = t.room = 0;
+        t.holdMode = holdOnce;
+        auto sample = [&] (int block)
+        {
+            e.prepare (48000);
+            e.setParams (t);
+            e.noteOn (72, .8f);
+            return render (e, 48000, block);
+        };
+        const auto old = sample (256);
+        t.tone = 1;
+        const auto coloured = sample (256);
+        check (old != coloured, "soinnin vaikutus puuttuu");
+        check (coloured == sample (7), "sointi riippuu lohkorajasta");
+        t.imprint.hasTone = false;
+        check (old == sample (127), "vanhan kaaren sointi muuttui");
+        ToneModel bank;
+        bank.level.back() = 1;
+        check (bank.signal (.121f, 1, .05f) == 0, "laskostuva osasävel");
+    }
     // Alkuperäistä 32-bittistä pituuslaskua suurempi tulo.
     std::vector<float> longSilence (384000);
     check (! analysis::analyse (longSilence.data(), 384000, 48000).valid(), "8 s hiljaisuus");
     for (double rate : { 22050., 44100., 48000., 96000., 192000. })
     {
         e.prepare (rate);
+        p.imprint = fresh;
+        p.tone = 1;
         p.chatter = p.fur = p.freeze = p.weird = 1;
         p.stretch = .1f; p.holdLen = .01f; p.holdMode = holdPingPong;
         p.partner = cats[5]; p.cat = cats[4]; p.mood = 1;

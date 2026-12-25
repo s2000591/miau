@@ -27,7 +27,7 @@ namespace id
                                           "gs8", "gs9", "gs10", "gs11", "gs12", "gs13", "gs14", "gs15" };
     // ULOS
     inline constexpr auto room = "room", volume = "volume", mono = "mono", glide = "glide";
-    inline constexpr auto trace = "trace", cat = "cat", mood = "mood", fur = "fur", chatter = "chatter",
+    inline constexpr auto trace = "trace", tone = "tone", cat = "cat", mood = "mood", fur = "fur", chatter = "chatter",
                           freeze = "freeze", vowel = "vowel", conversation = "conversation",
                           partner = "partner", replyTime = "replyTime", width = "width";
     // MORPH (eivät tallennu lokeroihin)
@@ -145,6 +145,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     fl (id::replyTime, "Vastausviive", 0, 1.5f, .45f, .45f, "s");
     fl (id::width, "Kissojen etäisyys", 0, 1, .6f);
     fl (id::trace, "Oma kaari", 0, 1, 0);
+    fl (id::tone, "Oma sointi", 0, 1, 0);
     return { v.begin(), v.end() };
 }
 
@@ -161,7 +162,7 @@ struct Preset
 
 inline bool isMorphParam (const juce::String& pid)
 {
-    return pid == id::morphOn || pid == id::morph || pid == id::morphCount || pid == id::trace;
+    return pid == id::morphOn || pid == id::morph || pid == id::morphCount || pid == id::trace || pid == id::tone;
 }
 
 // Morph-lokeroiden oletukset uudessa instanssissa (tehdaspresettien nimet)

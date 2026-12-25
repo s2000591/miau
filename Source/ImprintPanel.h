@@ -13,7 +13,7 @@ public:
         addAndMakeVisible (clear);
         addAndMakeVisible (status);
         load.setTooltip (mi::u8 ("Yksi maukaisu, WAV, 80 ms – 8 s. Voit myös pudottaa tiedoston ikkunaan. Projektiin jäävät vain käyrät."));
-        clear.setTooltip (mi::u8 ("Poista oma sävel- ja voimakkuuskäyrä projektista."));
+        clear.setTooltip (mi::u8 ("Poista tuodun maukaisun sävel-, voimakkuus- ja sointikäyrät projektista."));
         status.setFont (juce::FontOptions (13.0f));
         const juce::Component::SafePointer<ImprintPanel> safe (this);
         load.onClick = [this, safe]
