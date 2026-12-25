@@ -53,6 +53,11 @@ int main()
     // Alkuperäiset vektorit tuhotaan ennen renderöintiä. Pidetty nuotti
     // saa silti liukua kaikkien kolmen sanan läpi. Aja myös ASanilla.
     EngineParams slots[3];
+    slots[1].strain = 1;
+    slots[1].purity = 1;
+    check (morphParams (slots, 3, .25f).purity == .5f && morphParams (slots, 3, .75f).purity == .5f, "puhtauden liuku");
+    check (morphParams (slots, 3, .25f).strain == .5f
+           && morphParams (slots, 3, .75f).strain == .5f, "paineen liuku molemmissa väleissä");
     for (auto& slot : slots) { slot.variation = slot.room = 0; slot.holdMode = holdFreeze; }
     for (int k = 0; k < 3; ++k)
     {
@@ -163,11 +168,48 @@ int main()
         const auto coloured = sample (256);
         check (old != coloured, "soinnin vaikutus puuttuu");
         check (coloured == sample (7), "sointi riippuu lohkorajasta");
+        t.strain = 1;
+        const auto pressed = sample (256);
+        check (pressed != coloured && pressed == sample (7), "paine tai lohkoraja");
+        check (std::equal (pressed.begin(), pressed.begin() + 720, coloured.begin()), "alku horjuu heti");
+        t.strain = 0;
         t.imprint.hasTone = false;
         check (old == sample (127), "vanhan kaaren sointi muuttui");
         ToneModel bank;
         bank.level.back() = 1;
         check (bank.signal (.121f, 1, .05f) == 0, "laskostuva osasävel");
+    }
+    for (int type : { 0, 1, 3, 4 })
+    {
+        auto call = [&] (float strain, int block)
+        {
+            EngineParams t;
+            t.type = type; t.strain = strain; t.variation = t.room = 0;
+            e.prepare (44100);
+            e.setParams (t);
+            e.noteOn (70, 1);
+            return render (e, 44100, block);
+        };
+        const auto a = call (0, 128), b = call (1, 128);
+        check ((a == b) == (type == 3 || type == 4), "paineen rajaus");
+        check (b == call (1, 11), "paine riippuu puskurista");
+    }
+    {
+        auto call = [&] (int type, float clean, float force, int block)
+        {
+            EngineParams t;
+            t.type = type; t.purity = clean; t.strain = force;
+            t.holdMode = holdOnce; t.variation = t.room = 0;
+            e.prepare (48000); e.setParams (t); e.noteOn (68, .96f);
+            return render (e, 128000, block);
+        };
+        const auto pure = call (1, 1, 0, 128);
+        const auto soft = call (1, 1, .55f, 128);
+        const auto loud = call (1, 1, 1, 128);
+        check (pure != call (1, 0, 0, 128) && pure != soft && soft != loud, "puhtaus ja paine");
+        check (loud == call (1, 1, 1, 11), "puhtaan mourun lohkoraja");
+        for (int type : {3, 4})
+            check (call (type, 0, 0, 128) == call (type, 1, 1, 128), "kehräys tai sähinä muuttui");
     }
     // Alkuperäistä 32-bittistä pituuslaskua suurempi tulo.
     std::vector<float> longSilence (384000);
@@ -176,7 +218,7 @@ int main()
     {
         e.prepare (rate);
         p.imprint = fresh;
-        p.tone = 1;
+        p.tone = p.strain = p.purity = 1;
         p.chatter = p.fur = p.freeze = p.weird = 1;
         p.stretch = .1f; p.holdLen = .01f; p.holdMode = holdPingPong;
         p.partner = cats[5]; p.cat = cats[4]; p.mood = 1;

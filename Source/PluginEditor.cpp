@@ -487,12 +487,14 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     knob (voice, mi::id::screech, "Rääkäisy", "Maukaisun alku: nasaali m-murina, kohinainen j ja karhea, kirkas rääkäisy. 0 = pehmeä alku, 1 = kova rääkäisy.");
     knob (voice, mi::id::vibrato, "Vibrato", "Lisävibrato. Mourussa on luontaista hidasta huojuntaa jo valmiiksi.");
 
-    choice (voice, mi::id::cat, "Kissa", "Oma = alkuperäinen. Muut kissat muuttavat kurkun kokoa, kestoa, käheyttä ja sävelkaaren loppua.", 106);
-    knob (voice, mi::id::mood, "Mieliala", "Vasen: uninen ja hengittävä. Oikea: kärsimätön, nopea ja karhea. Kaveri reagoi päinvastoin.", 76);
-    choice (voice, mi::id::conversation, "Keskustelu", "Vuorotellen vaihtaa kissaa joka painalluksella. Vastaus lisää toisen kissan samalle sävelelle viiveellä. 1 KISSA estää päällekkäisen vastauksen.", 122);
-    choice (voice, mi::id::partner, "Kaveri", "Toisen kissan oma ääntöväylä ja äänihuulet.", 99);
-    knob (voice, mi::id::replyTime, "Vastaus", "Kauanko kaveri odottaa nuotin alusta ennen omaa maukaisuaan. Nolla = yhdessä.", 82);
-    knob (voice, mi::id::width, "Etäisyys", "Kissojen etäisyys toisistaan stereokuvassa. Nolla keskittää molemmat.", 76);
+    choice (voice, mi::id::cat, "Kissa", "Oma = alkuperäinen. Muut kissat muuttavat kurkun kokoa, kestoa, käheyttä ja sävelkaaren loppua.", 100);
+    knob (voice, mi::id::mood, "Mieliala", "Vasen: uninen ja hengittävä. Oikea: kärsimätön, nopea ja karhea. Kaveri reagoi päinvastoin.", 68);
+    choice (voice, mi::id::conversation, "Keskustelu", "Vuorotellen vaihtaa kissaa joka painalluksella. Vastaus lisää toisen kissan samalle sävelelle viiveellä. 1 KISSA estää päällekkäisen vastauksen.", 116);
+    choice (voice, mi::id::partner, "Kaveri", "Toisen kissan oma ääntöväylä ja äänihuulet.", 94);
+    knob (voice, mi::id::replyTime, "Vastaus", "Kauanko kaveri odottaa nuotin alusta ennen omaa maukaisuaan. Nolla = yhdessä.", 70);
+    knob (voice, mi::id::width, "Etäisyys", "Kissojen etäisyys toisistaan stereokuvassa. Nolla keskittää molemmat.", 68);
+
+    knob (voice, mi::id::purity, "Puhtaus", "Vähentää jatkuvaa pörinää ja huojuntaa. Täysillä Paine tuottaa epäsäännöllistä värähtelyä. Karheus lisää yhä alisäveltä.", 66);
 
     knob (time, mi::id::stretch, "Venytys", "Liikeradan kesto. Venyttää aikaa muuttamatta säveltä tai vokaaleja: hidastettu miau on miiiaaauuu.");
     choice (time, mi::id::holdMode, "Pito", "Mitä tapahtuu, kun koskettimen pitää pohjassa: Kerta = soi aina kokonaan kuin oikea kissa, Pysäytä = jää pitokohtaan, Edestakaisin ja Luuppi = liikkuu pitoalueella. Irrottaessa liikerata jatkuu loppuun (miau → u).", 116);
@@ -504,6 +506,8 @@ MiauEditor::MiauEditor (MiauProcessor& p)
 
     knob (time, mi::id::freeze, "Vokaalilukko", "Lukitse suun asento ja formantit. Sävel, tavuvoimakkuus ja äänihuulet jatkavat liikettä.", 91);
     knob (time, mi::id::vowel, "Vokaalikohta", "Lukon lukukohta. Kokeile täydellä lukolla ja liikuta tätä tai raahaa käyrän päällä.", 92);
+
+    knob (time, mi::id::strain, "Paine", "Äänihuulten värähtely horjuu maukaisun voimakkaissa kohdissa. Soita kovempaa tai nosta painetta kesken vedon.", 76);
 
     knob (weird, mi::id::weird, "Outous", "Päämakro: vokaalit menevät yli sen, mihin oikea suu pystyy, resonanssit kapenevat, kaaos, kaksoisääni ja kampa lisääntyvät. Modulaatiopyörä lisää outoutta.");
     knob (weird, mi::id::weirdTime, "Muutosaika", "Kuinka monessa sekunnissa ääni kasvaa normaalista kissasta Outous-säätimen asentoon. 0 = heti.");

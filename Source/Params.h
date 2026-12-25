@@ -27,7 +27,7 @@ namespace id
                                           "gs8", "gs9", "gs10", "gs11", "gs12", "gs13", "gs14", "gs15" };
     // ULOS
     inline constexpr auto room = "room", volume = "volume", mono = "mono", glide = "glide";
-    inline constexpr auto trace = "trace", tone = "tone", cat = "cat", mood = "mood", fur = "fur", chatter = "chatter",
+    inline constexpr auto trace = "trace", tone = "tone", strain = "strain", purity = "purity", cat = "cat", mood = "mood", fur = "fur", chatter = "chatter",
                           freeze = "freeze", vowel = "vowel", conversation = "conversation",
                           partner = "partner", replyTime = "replyTime", width = "width";
     // MORPH (eivät tallennu lokeroihin)
@@ -146,6 +146,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     fl (id::width, "Kissojen etäisyys", 0, 1, .6f);
     fl (id::trace, "Oma kaari", 0, 1, 0);
     fl (id::tone, "Oma sointi", 0, 1, 0);
+    fl (id::strain, "Paine", 0, 1, 0);
+    fl (id::purity, "Puhtaus", 0, 1, 0);
     return { v.begin(), v.end() };
 }
 
@@ -231,6 +233,10 @@ inline const std::vector<Preset>& factoryPresets()
                              { "weird", .64f }, { "chatter", .84f }, { "holdMode", 0 }, { "room", .42f }, { "comb", -.52f } }, "rriiÄÄou! | nJiii?" },
         { "Radio Mörkö", { { "cat", 5 }, { "mood", .54f }, { "type", 5 }, { "formShift", 8 }, { "comb", .86f },
                            { "combTune", -16 }, { "chaos", .45f }, { "width", .82f }, { "chatter", .83f }, { "room", .33f } } },
+        { "Pehmeä mouru", { { "type", 1 }, { "purity", 1 }, { "strain", .55f }, { "holdMode", 0 },
+                             { "variation", 0 }, { "room", .07f }, { "screech", .07f }, { "fur", .73f },
+                             { "breath", .34f }, { "formTrack", 0 }, { "stretch", 1.02f }, { "size", 1.24f },
+                             { "tension", .33f }, { "vibrato", .15f }, { "transpose", 0 } } },
     };
     return presets;
 }

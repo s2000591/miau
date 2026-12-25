@@ -296,6 +296,8 @@ miau::EngineParams MiauProcessor::paramsFrom (const std::function<float (const c
     e.partner = cat (id::partner);
     e.conversation = std::clamp ((int) std::lround (p (id::conversation)), 0, 2);
     e.mood = p (id::mood);
+    e.purity = p (id::purity);
+    e.strain = p (id::strain);
     e.fur = p (id::fur);
     e.chatter = p (id::chatter);
     e.freeze = p (id::freeze);
@@ -444,6 +446,10 @@ void MiauProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             auto tree = juce::ValueTree::fromXml (*xml);
             currentProgram = (int) tree.getProperty ("program", 0);
+            if (! tree.getChildWithProperty ("id", mi::id::strain).isValid())
+                apvts.getParameter (mi::id::strain)->setValueNotifyingHost (0.f);
+            if (! tree.getChildWithProperty ("id", mi::id::purity).isValid())
+                apvts.getParameter (mi::id::purity)->setValueNotifyingHost (0.f);
             apvts.replaceState (tree);
             readImprint();
             ensureSlots(); // vanha projekti ilman lokeroita saa oletukset

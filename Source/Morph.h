@@ -45,6 +45,8 @@ inline EngineParams morphParams (const EngineParams* slots, int count, float m)
     o.cat = cat (a.cat, b.cat);
     o.partner = cat (a.partner, b.partner);
     o.mood = L (a.mood, b.mood);
+    o.purity = L (a.purity, b.purity);
+    o.strain = L (a.strain, b.strain);
     o.freeze = L (a.freeze, b.freeze);
     o.vowel = L (a.vowel, b.vowel);
     o.fur = L (a.fur, b.fur);
