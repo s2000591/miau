@@ -394,7 +394,7 @@ struct EngineParams
     const Vocalization* written = nullptr; // kirjoitettu maukaisu (TextMeow.h), nullptr = pois
 
     Imprint imprint;
-    float trace = 0, tone = 0, strain = 0;
+    float trace = 0, tone = 0, strain = 0, purity = 0;
     Cat cat = cats[0], partner = cats[2];
     float mood = 0, freeze = 0, vowel = 0.5f, fur = 0, chatter = 0;
     int conversation = solo;
@@ -710,7 +710,7 @@ struct ToneModel
 struct Voice
 {
     // Paine kasvaa äänen mukana. Oma satunnaisjono jättää vanhan lähteen ennalleen.
-    float pressure = 0, wobble = 0;
+    float pressure = 0, wobble = 0, purity = 0;
     Rng pressureRng;
     ToneModel tone;
     Imprint imprint;
@@ -889,6 +889,7 @@ private:
         v.imprint = p.imprint;
         v.tone = {};
         v.pressure = v.wobble = 0;
+        v.purity = clampf (p.purity, 0, 1);
         v.second = answering || (p.conversation == alternate && turn);
         if (p.conversation == alternate) turn = ! turn;
         v.answering = answering;
@@ -1156,8 +1157,14 @@ private:
         if (vc.kind == Kind::purr) f0 = noteHz (noteSt) / 8.0f * st2ratio (contour);
         else f0 = noteHz (noteSt + v.vDetune + contour + vib);
         // käheys: nopea satunnainen sävelhuojunta (oikeissa maukaisuissa harmoniset värisevät)
+        // Puhtaus poistaa automaattisen roson. Karheus ja Kaaos jäävät soittajan käyttöön.
+        const bool pitched = vc.kind == Kind::voiced && vc.noteTrackMin < .5f;
+        const float clean = pitched ? clampf (p.purity, 0, 1) : 0;
+        if (v.purity != clean)
+            v.purity += (clean - v.purity) * (1 - std::exp (-ctlDt / .012f));
+        const float purity = pitched ? v.purity : 0;
         v.drift += 0.35f * v.rng.gauss() * HOARSE_DRIFT * (1 + .45f * mood) - 0.25f * v.drift;
-        if (vc.kind != Kind::purr) f0 *= st2ratio (v.drift);
+        if (vc.kind != Kind::purr) f0 *= st2ratio (v.drift * (1 - purity));
         f0 = clampf (f0, 8.0f, sr * 0.2f);
 
         // Säilytä myös käyttäjän teksti ja tahtiin sulkeutuva suu.
@@ -1201,8 +1208,9 @@ private:
         const float breathT = std::max (0.0f, vc.breath.eval (phs)) * p.breath * 2.0f * cat.air * (1 + .45f * std::abs (mood)) + 1.3f * jW * scr;
         float roughT = clampf (vc.rough.eval (phs) + cat.rasp + .36f * angry + p.rough + 0.4f * w + (0.5f * jW + 0.25f * nasalW) * scr, 0, 1);
         roughT = lerp (roughT, clampf (p.rough + .33f * v.tone.air + cat.rasp, 0, 1), colour);
+        roughT = lerp (roughT, p.rough, purity);
         const float voicedT = clampf (vc.voiced.eval (phs), 0, 1);
-        const float chaosT = clampf (p.chaos + 0.6f * w + 0.3f * roughT * roughT + 0.35f * jW * scr, 0, 1);
+        const float chaosT = clampf (p.chaos + 0.6f * w + 0.3f * roughT * roughT + 0.35f * jW * scr * (1 - purity), 0, 1);
 
         // Ikkunassa lintu. Leuka värisee hitaammin kuin r, epätasaisina purskeina.
         if (p.chatter > 0)
@@ -1367,19 +1375,24 @@ private:
                     if (v.chaosX < 0.01f || v.chaosX > 0.99f) v.chaosX = 0.3f + 0.4f * v.rng.uni();
                     const float cx = (v.chaosX - 0.5f) * q.chaosT;
                     v.subFlip = ! v.subFlip;
+                    const float natural = vc.kind == Kind::voiced && vc.noteTrackMin < .5f ? v.purity : 0;
                     const float sub = q.roughT * 0.7f * (v.subFlip ? 1.0f : -1.0f);
-                    v.g1.perMul = clampf (1 + JITTER * v.rng.gauss() + 0.05f * sub + 0.5f * cx, 0.4f, 2.0f);
-                    v.g1.amp = clampf (1 + SHIMMER * v.rng.gauss() + sub + 1.2f * cx, 0.05f, 2.0f);
+                    v.g1.perMul = clampf (1 + JITTER * (1 - natural) * v.rng.gauss() + 0.05f * sub + 0.5f * cx, 0.4f, 2.0f);
+                    v.g1.amp = clampf (1 + SHIMMER * (1 - natural) * v.rng.gauss() + sub + 1.2f * cx, 0.05f, 2.0f);
                     if (v.pressure > 0)
                     {
                         // Hitaasti vaeltava vire ja epäsäännölliset, lyhyet jaksonkahdennukset.
                         const float dt = 1 / (sr * q.inc1);
                         v.wobble += (1 - std::exp (-dt / .014f)) * (v.pressureRng.bip() - v.wobble);
                         const float load = v.pressure * v.pressure;
-                        const float split = load * sstep (-.18f, .32f, v.wobble) * (v.subFlip ? 1.f : -1.f);
+                        // Puhtaassa äänessä paine siirtää jaksoja ilman pakkovuorottelua.
+                        // Voimakkaan huipun murtuma jää lyhyeksi eikä lukitu oktaaviin.
+                        const float crack = natural * sstep (.65f, .94f, v.pressure)
+                                            * sstep (.10f, .38f, v.wobble);
+                        const float split = (1 - natural) * load * sstep (-.18f, .32f, v.wobble) * (v.subFlip ? 1.f : -1.f);
                         v.g1.perMul = clampf (v.g1.perMul + load * (.105f * v.wobble + .024f * v.pressureRng.bip())
-                                              + .017f * split, .4f, 2.f);
-                        v.g1.amp = clampf (v.g1.amp + .32f * split + .13f * load * v.pressureRng.bip(), .05f, 2.f);
+                                              + .017f * split + .085f * crack, .4f, 2.f);
+                        v.g1.amp = clampf (v.g1.amp + .32f * split + .13f * load * v.pressureRng.bip() - .36f * crack, .05f, 2.f);
                     }
                     v.purrEnv = 1;
                 }

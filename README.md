@@ -4,6 +4,10 @@ Kissaäänisyntikka (VST3). Maukaisujen liikeradat on poimittu oikeista kissoist
 
 Ääni syntetisoidaan kokonaan, eikä pluginissa ole näytteitä. Jokainen ääntely on **liikerata**: avainkehyksiä sävelkaarelle, formanteille (vokaaleille), voimakkuudelle, suun asennolle, henkäykselle ja karheudelle. **Toistopää** kulkee liikerataa pitkin. Koska aika on erotettu sävelestä ja vokaaleista, hidastettu *miau* kuulostaa *miiiaaauuu*:lta eikä nauhan hidastukselta.
 
+## Puhtaus 0.8.0
+
+Kokeile **Pehmeä mouru** -asetusta. Puhtaus poistaa automaattisen jaksovuorottelun täydellä arvolla. Liikuta Painetta nollasta täysille ja kuuntele, miten tasainen ääni alkaa horjua. [Vertailu, mittaukset ja toisto](docs/puhtaus.md).
+
 ## Paine 0.7.0
 
 **Paine** antaa voimakkaan maukaisun hetkeksi särkyä. Soita sama ääni ensin kevyesti ja sitten kovaa tai nosta säädintä pitkän mourun aikana. Nollassa aiempi sointi säilyy. [Malli ja kuuntelukoe](docs/paine.md).

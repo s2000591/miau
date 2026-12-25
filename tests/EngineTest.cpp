@@ -54,6 +54,8 @@ int main()
     // saa silti liukua kaikkien kolmen sanan läpi. Aja myös ASanilla.
     EngineParams slots[3];
     slots[1].strain = 1;
+    slots[1].purity = 1;
+    check (morphParams (slots, 3, .25f).purity == .5f && morphParams (slots, 3, .75f).purity == .5f, "puhtauden liuku");
     check (morphParams (slots, 3, .25f).strain == .5f
            && morphParams (slots, 3, .75f).strain == .5f, "paineen liuku molemmissa väleissä");
     for (auto& slot : slots) { slot.variation = slot.room = 0; slot.holdMode = holdFreeze; }
@@ -192,6 +194,23 @@ int main()
         check ((a == b) == (type == 3 || type == 4), "paineen rajaus");
         check (b == call (1, 11), "paine riippuu puskurista");
     }
+    {
+        auto call = [&] (int type, float clean, float force, int block)
+        {
+            EngineParams t;
+            t.type = type; t.purity = clean; t.strain = force;
+            t.holdMode = holdOnce; t.variation = t.room = 0;
+            e.prepare (48000); e.setParams (t); e.noteOn (68, .96f);
+            return render (e, 128000, block);
+        };
+        const auto pure = call (1, 1, 0, 128);
+        const auto soft = call (1, 1, .55f, 128);
+        const auto loud = call (1, 1, 1, 128);
+        check (pure != call (1, 0, 0, 128) && pure != soft && soft != loud, "puhtaus ja paine");
+        check (loud == call (1, 1, 1, 11), "puhtaan mourun lohkoraja");
+        for (int type : {3, 4})
+            check (call (type, 0, 0, 128) == call (type, 1, 1, 128), "kehräys tai sähinä muuttui");
+    }
     // Alkuperäistä 32-bittistä pituuslaskua suurempi tulo.
     std::vector<float> longSilence (384000);
     check (! analysis::analyse (longSilence.data(), 384000, 48000).valid(), "8 s hiljaisuus");
@@ -199,7 +218,7 @@ int main()
     {
         e.prepare (rate);
         p.imprint = fresh;
-        p.tone = p.strain = 1;
+        p.tone = p.strain = p.purity = 1;
         p.chatter = p.fur = p.freeze = p.weird = 1;
         p.stretch = .1f; p.holdLen = .01f; p.holdMode = holdPingPong;
         p.partner = cats[5]; p.cat = cats[4]; p.mood = 1;
