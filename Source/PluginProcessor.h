@@ -43,6 +43,8 @@ public:
     // rakennetaan editorissa ja kopioidaan äänisäikeelle ilman odotusta.
     void setMeowText (const juce::String& text);
     juce::String getMeowText() const { return apvts.state.getProperty ("meowText", "").toString(); }
+    void setImprint (const miau::Imprint& curve);
+    float imprintDuration() const;
     miau::EngineParams preview (miau::Phrase (&phrases)[3]) const;
 
     // Morph-lokerot A, B, C: kukin on tilannekuva kaikista säätimistä (paitsi morph-säätimet).
@@ -64,6 +66,8 @@ private:
     mutable juce::SpinLock slotLock;
     std::unique_ptr<miau::WrittenMeow> written, slotText[numSlots];
     miau::Phrase audioText, slotAudioText[numSlots];
+    miau::Imprint imprint, audioImprint;
+    void readImprint();
     bool dirty = true;
     void syncCache(); // slotLock hallussa
     miau::EngineParams slotParams[numSlots];   // viestisäie kirjoittaa (lukko)

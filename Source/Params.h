@@ -27,6 +27,9 @@ namespace id
                                           "gs8", "gs9", "gs10", "gs11", "gs12", "gs13", "gs14", "gs15" };
     // ULOS
     inline constexpr auto room = "room", volume = "volume", mono = "mono", glide = "glide";
+    inline constexpr auto trace = "trace", cat = "cat", mood = "mood", fur = "fur", chatter = "chatter",
+                          freeze = "freeze", vowel = "vowel", conversation = "conversation",
+                          partner = "partner", replyTime = "replyTime", width = "width";
     // MORPH (eivät tallennu lokeroihin)
     inline constexpr auto morphOn = "morphOn", morph = "morph", morphCount = "morphCount";
 }
@@ -128,6 +131,20 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     bo (id::morphOn, "Morph", false);
     fl (id::morph, "Morph-asento", 0, 1, 0);
     ch (id::morphCount, "Morph-lokerot", { u8 ("A–B"), u8 ("A–B–C") }, 1);
+    // Lisätään aina loppuun, jotta vanhat parametri-indeksit eivät muutu.
+    StringArray names;
+    for (auto name : miau::catNames) names.add (u8 (name));
+    ch (id::cat, "Kissa", names, 0);
+    fl (id::mood, "Mieliala", -1, 1, 0);
+    fl (id::fur, "Turkki", 0, 1, 0);
+    fl (id::chatter, "Säksätys", 0, 1, 0);
+    fl (id::freeze, "Vokaalilukko", 0, 1, 0);
+    fl (id::vowel, "Vokaalikohta", 0, 1, .5f);
+    ch (id::conversation, "Keskustelu", { "Yksin", "Vuorotellen", "Vastaus" }, 0);
+    ch (id::partner, "Kaveri", names, 2);
+    fl (id::replyTime, "Vastausviive", 0, 1.5f, .45f, .45f, "s");
+    fl (id::width, "Kissojen etäisyys", 0, 1, .6f);
+    fl (id::trace, "Oma kaari", 0, 1, 0);
     return { v.begin(), v.end() };
 }
 
@@ -144,7 +161,7 @@ struct Preset
 
 inline bool isMorphParam (const juce::String& pid)
 {
-    return pid == id::morphOn || pid == id::morph || pid == id::morphCount;
+    return pid == id::morphOn || pid == id::morph || pid == id::morphCount || pid == id::trace;
 }
 
 // Morph-lokeroiden oletukset uudessa instanssissa (tehdaspresettien nimet)
@@ -196,6 +213,23 @@ inline const std::vector<Preset>& factoryPresets()
         { "Avaruuskissa", { { "type", 1 }, { "transpose", 8 }, { "weird", 0.8f }, { "weirdTime", 2.0f },
                             { "biphon", 0.5f }, { "scrubDepth", 0.4f }, { "scrubRate", 0.15f }, { "holdMode", 2 },
                             { "holdLen", 2.0f }, { "room", 0.5f } } },
+        { "Paju kysyy", { { "cat", 1 }, { "mood", .27f }, { "holdMode", 0 }, { "fur", .83f }, { "variation", .23f } } },
+        { "Rontti vastaa", { { "cat", 2 }, { "mood", .31f }, { "holdMode", 0 }, { "fur", .76f }, { "type", 6 } }, "mrrrAAu" },
+        { "Paju ja Rontti", { { "cat", 1 }, { "partner", 2 }, { "conversation", 2 }, { "replyTime", .61f },
+                               { "mood", .32f }, { "width", .81f }, { "holdMode", 0 }, { "variation", .16f }, { "fur", .8f } }, "njiiAAuu" },
+        { "Kumpi söi tonnikalan?", { { "cat", 4 }, { "partner", 5 }, { "conversation", 1 }, { "mood", .61f },
+                                     { "width", .9f }, { "holdMode", 0 }, { "fur", .88f }, { "variation", .1f } } },
+        { "Sumu ikkunalla", { { "cat", 3 }, { "mood", -.6f }, { "fur", .78f }, { "room", .32f }, { "holdMode", 0 } }, "hniiaau" },
+        { "Lintu!", { { "cat", 4 }, { "chatter", 1 }, { "mood", .7f }, { "stretch", 2.4f }, { "holdLen", 1.5f },
+                      { "breath", .81f }, { "variation", .2f } }, "nrrrriih" },
+        { "Siru sanoo ö", { { "cat", 6 }, { "freeze", 1 }, { "vowel", .55f }, { "vibrato", .26f }, { "stretch", 1.8f },
+                            { "holdMode", 3 }, { "comb", -.43f } }, "miiaöööuu" },
+        { "Pakkasyön portinvartija", { { "type", 1 }, { "cat", 5 }, { "transpose", -4 }, { "weird", .66f },
+                                        { "weirdTime", 2 }, { "freeze", .86f }, { "vowel", .34f }, { "melt", .41f }, { "room", .43f } } },
+        { "Riita kuussa", { { "cat", 6 }, { "partner", 4 }, { "conversation", 2 }, { "replyTime", .26f }, { "width", 1 },
+                             { "weird", .64f }, { "chatter", .84f }, { "holdMode", 0 }, { "room", .42f }, { "comb", -.52f } }, "rriiÄÄou" },
+        { "Radio Mörkö", { { "cat", 5 }, { "mood", .54f }, { "type", 5 }, { "formShift", 8 }, { "comb", .86f },
+                           { "combTune", -16 }, { "chaos", .45f }, { "width", .82f }, { "chatter", .83f }, { "room", .33f } } },
     };
     return presets;
 }
