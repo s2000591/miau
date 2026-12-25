@@ -53,6 +53,9 @@ int main()
     // Alkuperäiset vektorit tuhotaan ennen renderöintiä. Pidetty nuotti
     // saa silti liukua kaikkien kolmen sanan läpi. Aja myös ASanilla.
     EngineParams slots[3];
+    slots[1].strain = 1;
+    check (morphParams (slots, 3, .25f).strain == .5f
+           && morphParams (slots, 3, .75f).strain == .5f, "paineen liuku molemmissa väleissä");
     for (auto& slot : slots) { slot.variation = slot.room = 0; slot.holdMode = holdFreeze; }
     for (int k = 0; k < 3; ++k)
     {
@@ -196,7 +199,7 @@ int main()
     {
         e.prepare (rate);
         p.imprint = fresh;
-        p.tone = 1;
+        p.tone = p.strain = 1;
         p.chatter = p.fur = p.freeze = p.weird = 1;
         p.stretch = .1f; p.holdLen = .01f; p.holdMode = holdPingPong;
         p.partner = cats[5]; p.cat = cats[4]; p.mood = 1;
