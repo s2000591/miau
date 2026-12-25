@@ -1,7 +1,7 @@
 // Demorenderöijä: soittaa moottorilla valmiita kohtauksia WAV-tiedostoiksi.
 // Ei tarvitse JUCEa:  g++ -O2 -std=c++17 tools/render.cpp -o render && ./render demos
 #include "../Source/Engine.h"
-#include "../Source/SafetyChain.h"
+#include "../lib/kirjasto/include/SafetyChain.h"
 #include "../Source/TextMeow.h"
 #include "../Source/Morph.h"
 #include <cstdio>

@@ -52,7 +52,7 @@ int main (int argc, char** argv)
         proc.setCurrentProgram (0);
         proc.storeSlotFromCurrent (0);
         proc.loadPresetToSlot (1, 6);
-        proc.loadPresetToSlot (2, (int) mi::factoryPresets().size() - 1);
+        proc.loadPresetToSlot (2, 26);
         auto set = [&proc] (const char* pid, float v) { auto* rp = proc.apvts.getParameter (pid); rp->setValueNotifyingHost (rp->convertTo0to1 (v)); };
         set (mi::id::morphOn, 1); set (mi::id::morphCount, 1);
         proc.prepareToPlay (sr, block);
@@ -78,6 +78,24 @@ int main (int argc, char** argv)
         if (bad || rms < 1e-4 || ! stateOk) ++failures;
         std::printf ("%-26s rms %.4f  lokerot: %s / %s / %s  tila %s\n", "MORPH A-B-C", rms, proc.slotName (0).toRawUTF8(),
                      proc.slotName (1).toRawUTF8(), proc.slotName (2).toRawUTF8(), stateOk ? "ok" : "VIRHE");
+    }
+
+    {
+        proc.setCurrentProgram (0);
+        proc.setMeowText ("mrrrAAu");
+        proc.storeSlotFromCurrent (0);
+        proc.loadPresetToSlot (1, 22);
+        proc.setMeowText ("");
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        proc.setStateInformation (state.getData(), (int) state.getSize());
+        proc.applySlotToKnobs (0);
+        const bool okA = proc.getMeowText() == "mrrrAAu";
+        proc.applySlotToKnobs (1);
+        const bool okB = proc.getMeowText() == "nnjjiaau";
+        proc.applySlotToKnobs (2);
+        if (! okA || ! okB || proc.getMeowText().isNotEmpty()) ++failures;
+        std::puts ("Tekstilokerot ja tilan palautus tarkistettu");
     }
 
     if (argc > 1)

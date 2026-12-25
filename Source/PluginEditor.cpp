@@ -162,21 +162,31 @@ void TrajectoryView::paint (juce::Graphics& g)
     auto plot = r.reduced (12, 10).withTrimmedTop (14);
     // soiva ääni näyttää oman varianttinsa, muuten tyypillisin
     const float phNow = tele.playhead.load();
-    const int type = phNow >= 0 ? tele.type.load()
-                                : juce::jlimit (0, miau::numTypes - 1, (int) apvts.getRawParameterValue (mi::id::type)->load());
+    const auto e = proc.preview (phrases);
+    const int type = phNow >= 0 && ! e.typeMorph ? tele.type.load() : e.type;
     const int variant = phNow >= 0 ? tele.variant.load() : 0;
-    const auto* wv = getWritten ? getWritten() : nullptr;
-    const auto& vc = wv != nullptr ? *wv : miau::vocFor (type, variant);
+    const auto* chosen = e.written ? e.written : &miau::vocFor (type, variant);
+    if (e.typeMorph)
+    {
+        const miau::Vocalization* sources[3];
+        for (int k = 0; k < 3; ++k)
+            sources[k] = e.mWritten[k] ? e.mWritten[k] : &miau::vocFor (e.mType[k], 0);
+        miau::buildBlend (blend, sources, e.mW);
+        chosen = &blend.voc;
+        for (int k = 0; k < 3; ++k) if (e.mW[k] >= 1) chosen = sources[k];
+    }
+    const auto& vc = *chosen;
     const auto& td = miau::types()[(size_t) type];
-    const float contour = apvts.getRawParameterValue (mi::id::contour)->load();
-    const int hold = (int) apvts.getRawParameterValue (mi::id::holdMode)->load();
-    const float hp = apvts.getRawParameterValue (mi::id::holdPos)->load();
-    const float hlen = apvts.getRawParameterValue (mi::id::holdLen)->load();
+    const float contour = e.contour;
+    const int hold = e.holdMode;
+    const float hp = e.holdPos;
+    const float hlen = e.holdLen;
 
     g.setColour (amber);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     juce::String title = u8 ("LIIKERATA – ") + u8 (td.name);
-    if (wv != nullptr)
+    if (e.typeMorph) title = u8 ("MORPH · esikatselu");
+    else if (e.written)
         title = u8 ("LIIKERATA – kirjoitettu (sävelkaari: ") + u8 (td.name) + ")";
     else if (td.real)
         title += "  (oikea kissa " + juce::String (variant + 1) + "/" + juce::String (miau::variantCount (type)) + ")";
@@ -408,7 +418,7 @@ void MorphPanel::resized()
 // ---------------------------------------------------------------------------
 MiauEditor::MiauEditor (MiauProcessor& p)
     : AudioProcessorEditor (p), proc (p),
-      trajectory (p.apvts, p.telemetry(), [&p] { return p.writtenVoc(); }),
+      trajectory (p),
       steps (p.apvts, p.telemetry()), morph (p)
 {
     setLookAndFeel (&lnf);
@@ -492,7 +502,7 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     meowText.setColour (juce::TextEditor::textColourId, text);
     meowText.setColour (juce::TextEditor::focusedOutlineColourId, amber);
     meowText.setColour (juce::TextEditor::outlineColourId, line);
-    meowText.setInputRestrictions (40);
+    meowText.setInputRestrictions (miau::maxLetters);
     meowText.setText (p.getMeowText(), false);
     meowText.onTextChange = [this] { proc.setMeowText (meowText.getText()); };
     meowText.onReturnKey = [this] { meowText.giveAwayKeyboardFocus(); };
@@ -558,6 +568,7 @@ void MiauEditor::timerCallback()
     trajectory.repaint();
     steps.poll();
     morph.poll();
+    meowText.setEnabled (proc.apvts.getRawParameterValue (mi::id::morphOn)->load() < 0.5f);
     const int cp = proc.getCurrentProgram() + 1;
     if (presetBox.getSelectedId() != cp) presetBox.setSelectedId (cp, juce::dontSendNotification);
     // presetti tai projektin lataus voi vaihtaa tekstin

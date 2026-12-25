@@ -89,8 +89,10 @@ inline std::unique_ptr<WrittenMeow> buildWrittenMeow (const std::string& utf8, c
 {
     using namespace written;
     std::vector<Seg> segs;
-    for (uint32_t c : decodeUtf8 (utf8))
+    int letters = 0;
+    for (uint32_t c : decodeUtf8 (utf8.substr (0, 4 * maxLetters)))
     {
+        if (++letters > maxLetters) break;
         Seg s;
         if (! segFor (c, s)) continue;
         if (! segs.empty() && segs.back().ch == s.ch && segs.back().emph == s.emph) ++segs.back().units;
@@ -161,6 +163,7 @@ inline std::unique_ptr<WrittenMeow> buildWrittenMeow (const std::string& utf8, c
     v.air = 0.08f;
     v.gain = 1.0f;
     v.written = true;
+    v.onsetMix = 0;
     return w;
 }
 } // namespace miau

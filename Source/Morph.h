@@ -84,7 +84,14 @@ inline EngineParams morphParams (const EngineParams* slots, int count, float m)
 
     // ääntelyt: lokeroiden liikeradat sekoittuvat
     o.typeMorph = true;
-    for (int k = 0; k < 3; ++k) { o.mType[k] = slots[std::min (k, count - 1)].type; o.mW[k] = 0; }
+    o.written = nullptr;
+    for (int k = 0; k < 3; ++k)
+    {
+        const auto& slot = slots[std::min (k, count - 1)];
+        o.mType[k] = slot.type;
+        o.mWritten[k] = slot.written;
+        o.mW[k] = 0;
+    }
     o.mW[lo] = 1 - t;
     o.mW[lo + 1] = t;
     o.type = t < 0.5f ? a.type : b.type;
