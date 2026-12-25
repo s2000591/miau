@@ -163,11 +163,31 @@ int main()
         const auto coloured = sample (256);
         check (old != coloured, "soinnin vaikutus puuttuu");
         check (coloured == sample (7), "sointi riippuu lohkorajasta");
+        t.strain = 1;
+        const auto pressed = sample (256);
+        check (pressed != coloured && pressed == sample (7), "paine tai lohkoraja");
+        check (std::equal (pressed.begin(), pressed.begin() + 720, coloured.begin()), "alku horjuu heti");
+        t.strain = 0;
         t.imprint.hasTone = false;
         check (old == sample (127), "vanhan kaaren sointi muuttui");
         ToneModel bank;
         bank.level.back() = 1;
         check (bank.signal (.121f, 1, .05f) == 0, "laskostuva osasävel");
+    }
+    for (int type : { 0, 1, 3, 4 })
+    {
+        auto call = [&] (float strain, int block)
+        {
+            EngineParams t;
+            t.type = type; t.strain = strain; t.variation = t.room = 0;
+            e.prepare (44100);
+            e.setParams (t);
+            e.noteOn (70, 1);
+            return render (e, 44100, block);
+        };
+        const auto a = call (0, 128), b = call (1, 128);
+        check ((a == b) == (type == 3 || type == 4), "paineen rajaus");
+        check (b == call (1, 11), "paine riippuu puskurista");
     }
     // Alkuperäistä 32-bittistä pituuslaskua suurempi tulo.
     std::vector<float> longSilence (384000);

@@ -505,6 +505,8 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     knob (time, mi::id::freeze, "Vokaalilukko", "Lukitse suun asento ja formantit. Sävel, tavuvoimakkuus ja äänihuulet jatkavat liikettä.", 91);
     knob (time, mi::id::vowel, "Vokaalikohta", "Lukon lukukohta. Kokeile täydellä lukolla ja liikuta tätä tai raahaa käyrän päällä.", 92);
 
+    knob (time, mi::id::strain, "Paine", "Äänihuulten värähtely horjuu maukaisun voimakkaissa kohdissa. Soita kovempaa tai nosta painetta kesken vedon.", 76);
+
     knob (weird, mi::id::weird, "Outous", "Päämakro: vokaalit menevät yli sen, mihin oikea suu pystyy, resonanssit kapenevat, kaaos, kaksoisääni ja kampa lisääntyvät. Modulaatiopyörä lisää outoutta.");
     knob (weird, mi::id::weirdTime, "Muutosaika", "Kuinka monessa sekunnissa ääni kasvaa normaalista kissasta Outous-säätimen asentoon. 0 = heti.");
     knob (weird, mi::id::chaos, "Kaaos", "Kaoottinen värähtely äänihuulissa (logistinen kuvaus): epäsäännöllinen, särkyvä ääni.");
