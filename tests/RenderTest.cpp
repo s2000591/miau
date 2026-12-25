@@ -15,6 +15,27 @@ int main (int argc, char** argv)
     const int block = 256;
     proc.setPlayConfigDetails (0, 2, sr, block);
     proc.prepareToPlay (sr, block);
+    if (argc >= 3 && juce::String (argv[1]) == "--inspect")
+    {
+        for (int arg = 2; arg < argc; ++arg)
+        {
+            const auto directory = juce::File::getCurrentWorkingDirectory().getChildFile (argv[arg]);
+            auto paths = directory.findChildFiles (juce::File::findFiles, true, "*.wav");
+            if (paths.isEmpty()) return 1;
+            int valid = 0;
+            for (const auto& file : paths)
+            {
+                juce::String error;
+                auto curve = ImprintPanel::readWave (file, error);
+                if (! curve.valid()) continue;
+                for (size_t j = 0; j < curve.pitch.size(); ++j)
+                    if (! (std::abs (curve.pitch[j]) <= 12 && curve.energy[j] >= 0 && curve.energy[j] <= 1.001f)) return 1;
+                ++valid;
+            }
+            std::printf ("%s  %d / %d\n", directory.getFileName().toRawUTF8(), valid, paths.size());
+        }
+        return 0;
+    }
     if (argc >= 3 && juce::String (argv[1]) == "--meows")
     {
         const auto cwd = juce::File::getCurrentWorkingDirectory();

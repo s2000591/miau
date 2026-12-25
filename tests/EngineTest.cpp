@@ -86,5 +86,72 @@ int main()
     e.noteOff (72);
     render (e, 192000, 512);
     check (e.tele.playhead.load() < 0, "nuotti jäi soimaan");
+    auto speech = buildDialogue ("njii? | mrrRAU!", 0);
+    check (speech.get() && speech.get (true) && speech.get()->inflection > 0
+           && speech.get (true)->inflection < 0, "kysymys ja vastaus");
+    p = {};
+    p.holdMode = holdOnce;
+    p.room = p.variation = 0;
+    p.written = speech.get();
+    p.answer = speech.get (true);
+    p.conversation = reply;
+    p.replyTime = .5f;
+    p.width = 1;
+    auto stereo = [&] (int mode, bool mono, int block)
+    {
+        p.mono = mono;
+        p.conversation = mode;
+        e.prepare (48000);
+        e.setParams (p);
+        e.noteOn (72, 1);
+        e.noteOff (72);
+        return render (e, 72000, block);
+    };
+    const auto pair = stereo (reply, false, 97);
+    check (pair == stereo (reply, false, 256), "vastauksen ajoitus");
+    auto energy = [] (const std::vector<float>& audio, int offset)
+    {
+        double power = 0;
+        for (int i = 0; i < 24000; ++i) power += std::pow (audio[(size_t) (i + offset)], 2);
+        return power;
+    };
+    check (energy (pair, 0) > 5 * energy (pair, 72000), "kysymys vasemmalla");
+    check (energy (pair, 96000) > 5 * energy (pair, 24000), "vastaus oikealla");
+    const auto single = stereo (reply, true, 127);
+    check (energy (single, 24000) < 1e-8, "mono estää vastauksen");
+    stereo (alternate, false, 79);
+    e.noteOn (72, 1);
+    const auto other = render (e, 72000, 127);
+    check (energy (other, 72000) > 5 * energy (other, 0), "vuoro vaihtuu");
+    p.conversation = reply;
+    e.setParams (p);
+    e.noteOn (72, 1);
+    e.allNotesOff (true);
+    const auto silence = render (e, 72000, 127);
+    check (energy (silence, 24000) < 1e-8, "paniikki peruu odottavan vastauksen");
+    check (! analysis::analyse (silence.data(), 24000, 48000).valid(), "hiljainen WAV");
+    check (! analysis::analyse (silence.data(), 24000, 0).valid(), "virheellinen näytetaajuus");
+    check (! analysis::analyse (silence.data(), 24000, 800).valid(), "liian pieni näytetaajuus");
+    check (analysis::analyse (ref.data(), 96000, 48000).valid(), "oman synteesin analyysi");
+    // Alkuperäistä 32-bittistä pituuslaskua suurempi tulo.
+    std::vector<float> longSilence (384000);
+    check (! analysis::analyse (longSilence.data(), 384000, 48000).valid(), "8 s hiljaisuus");
+    for (double rate : { 22050., 44100., 48000., 96000., 192000. })
+    {
+        e.prepare (rate);
+        p.chatter = p.fur = p.freeze = p.weird = 1;
+        p.stretch = .1f; p.holdLen = .01f; p.holdMode = holdPingPong;
+        p.partner = cats[5]; p.cat = cats[4]; p.mood = 1;
+        p.replyTime = .002f;
+        e.setParams (p);
+        for (int i = 0; i < 13; ++i)
+        {
+            e.noteOn (40 + 7 * i, 1);
+            render (e, 301, 11);
+        }
+        e.allNotesOff (false);
+        render (e, (int) rate, 257);
+        check (e.tele.playhead.load() < 0, "vapautus eri näytetaajuuksilla");
+    }
     std::puts ("EngineTest OK");
 }

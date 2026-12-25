@@ -4,6 +4,33 @@ Kissaäänisyntikka (VST3). Maukaisujen liikeradat on poimittu oikeista kissoist
 
 Ääni syntetisoidaan kokonaan, eikä pluginissa ole näytteitä. Jokainen ääntely on **liikerata**: avainkehyksiä sävelkaarelle, formanteille (vokaaleille), voimakkuudelle, suun asennolle, henkäykselle ja karheudelle. **Toistopää** kulkee liikerataa pitkin. Koska aika on erotettu sävelestä ja vokaaleista, hidastettu *miau* kuulostaa *miiiaaauuu*:lta eikä nauhan hidastukselta.
 
+## Kissakuoro 0.5.0
+
+Aloita presetistä **Paju ja Rontti**. Paina yhtä kosketinta ja anna kissojen puhua. Kirjoita sitten kenttään `nii? | MRRRau!`. Pystyviiva erottaa repliikit. Kysymysmerkki nostaa loppua ja huutomerkki laskee sitä. Jos vastaukselle ei ole omaa tekstiä, kumpikin käyttää samaa sanaa. Kummallekin on tilaa 40 merkkiä. Sävelkaaren syvyys vaikuttaa myös välimerkkeihin.
+
+| Säädin | Kokeile näin |
+|---|---|
+| Kissa ja Kaveri | Paju nostaa lopussa ääntään, Rontti vastaa karheasti ja Sumu henkäilee. Kipinä on pieni ja nopea, Mörkö hidas ja raskas. Sirun vibrato on nopea. Oma jättää perusäänen ennalleen. |
+| Mieliala | Käännä vasemmalle uneliaisuutta kohti tai oikealle kohti kärsimättömyyttä. Kesto, kaari, käheys ja äänihuulten jännitys muuttuvat yhdessä. Kaveri reagoi päinvastaiseen suuntaan. |
+| Keskustelu | Yksin käyttää ensimmäistä kissaa. Vuorotellen vaihtaa kissaa jokaisella uudella alukkeella. Vastaus käynnistää toiselle kissalle oman kertamaukaisun samalla MIDI-sävelellä. |
+| Vastaus ja Etäisyys | Aseta viive 0–1,5 sekuntiin nuotin alusta. Nollassa kissat aloittavat yhdessä. Etäisyys levittää kissat vasemmalle ja oikealle. Yläreunan leuat näyttävät avautumisen. |
+| Vokaalilukko ja Vokaalikohta | Valitse **Siru sanoo ö** ja raahaa käyrällä. Formantit ja suun asento seuraavat kursoria, sävelkaari ja rytmi jatkavat liikettä. Lukon nollaus vapauttaa vokaalin. Gate ja säksätys voivat edelleen sulkea suun. |
+| Säksätys | Valitse **Lintu!** ja pidä kosketinta pohjassa. Leuka värisee epätasaisissa purskeissa. |
+| Turkki | Kokeile arvoa 0,8. Noin 5 kHz:n alue korostuu ja ylimmän oktaavin suhina vaimenee. Nolla ohittaa käsittelyn. |
+
+Vastaus käyttää kaksi kahdeksasta äänestä. Kaverin kertamaukaisu kuuluu myös lyhyellä painalluksella. MIDI-paniikki peruu odottavat vastaukset. **1 KISSA** estää päällekkäisen vastauksen ja pitää saman kissan legaton läpi. Uusi teksti, uusi vastauksen viive ja uusi ääntely tulevat käyttöön seuraavalla alukkeella.
+
+### Lainaa oman kissan äänen liike
+
+1. Rajaa yksi mahdollisimman puhdas maukaisu WAV-tiedostoon (mono tai stereo, 8–192 kHz, 0,08–8 s).
+2. Pudota tiedosto ikkunaan tai paina **Tuo maukaisu**. Uusi hyväksytty käyrä korvaa edellisen. Epäonnistunut tuonti säilyttää vanhan käyrän.
+3. Soita uusi nuotti. **Oma kaari** on tuonnin jälkeen täysillä. Liu'uta sitä nollaan verrataksesi tuontia alkuperäiseen. **Kerta** sopii kokonaisen maukaisun kuunteluun.
+4. Kokeile samaa ääntä eri kissalla tai kirjoita uusi sana. Tehdaspresetin vaihto nollaa määrän, joten nosta Oma kaari takaisin. **Poista** tyhjentää käyrän.
+
+Tiedosto analysoidaan paikallisesti taustasäikeessä. Stereoäänestä käytetään voimakkaampaa kanavaa. Projektiin jäävät kesto sekä 48 pistettä sävelkorkeudelle ja 48 voimakkuudelle. Tiedostoa ja sen sijaintia ei tallenneta. Käyrä on yhteinen instanssin kaikille lokeroille. MIDI määrää edelleen perussävelen. Kirjoitetun sanan tauot ja painotukset säilyvät.
+
+Tunnistin hakee jaksollisuutta noin 120–1 200 Hz:n alueelta ja arvioi oktaavivirheitä mediaanin avulla. Useat kissat, puhe, taustahäly, matala kehräys ja suuret hypyt voivat tuottaa virhetulkintoja. Tuonti ei tunnista eläinlajia. Se lainaa äänen liikkeen, ja äänenväri syntyy yhä Miaussa.
+
 ## Asennus (Windows)
 
 1. Avaa GitHubissa **Actions**-välilehti ja sieltä uusin vihreä *Build*-ajo. Toinen vaihtoehto on **Releases**, jossa on versioitu zip.
@@ -52,7 +79,7 @@ F1–F3 kaskadina + F4/F5 rinnakkain ─> kampa ─> tasonhallinta ─> suu (m-s
 | ÄÄNTELY | Ääntely | Miau (oikeat kissat), Mouru, Trilli, Kehräys, Sähinä, Murina, Ruokamiau, Harjausmiau, Yksinäinen miau, Piirretty miau |
 | | Transp. | Transponointi. Oletus +12, joten C4 soi kuten C5. Oikea kissa maukuu noin D5–A5:n korkeudella |
 | | Koko | Pieni = kissanpentu, iso = leijona (formantit) |
-| | Vaihtelu | Jokainen nuotti on erilainen: oikeista maukaisuista arvotaan yksi, ja kaari, kesto ja vokaalit vaihtelevat. 0 = aina tyypillisin, täsmälleen sama |
+| | Vaihtelu | Jokainen nuotti on erilainen: oikeista maukaisuista arvotaan yksi, ja kaari, kesto ja vokaalit vaihtelevat. 0 = sama kuiva erillinen aluke samoilla asetuksilla. Huoneen häntä, keskusteluvuoro ja gaten sijainti voivat vaihtua |
 | | Kaari | Sävelkaaren syvyys (0 = tasainen, 2 = liioiteltu) |
 | | F-seuranta | Seuraavatko formantit soitettua säveltä. 0 = sama kissa joka korkeudella |
 | | Jännitys | Äänihuulten puristus: pehmeä ↔ kirkas ja kireä |
@@ -87,7 +114,7 @@ Kaikissa säätimissä on tooltip.
 
 Morph liukuu kahden (A–B) tai kolmen (A–B–C) **lokeron** välillä yhdellä säätimellä, jota voi automatisoida. Lokeroon valitaan tehdaspresetti tai **Tallenna nykyiset säädöt tähän**. Lokerot tallentuvat projektin mukana.
 
-Kun Morph on päällä, ääni tulee lokeroista eivätkä muut säätimet vaikuta, paitsi Voimakkuus. Lokeron muokkaus: **→ säätimiin** lataa lokeron säätimiin ja laittaa Morphin pois, jotta muokkaukset kuuluvat. Kun ääni on valmis, valitse lokerosta *Tallenna nykyiset säädöt tähän* ja laita Morph takaisin päälle.
+Kun Morph on päällä, ääni tulee lokeroista eivätkä muut säätimet vaikuta, paitsi Voimakkuus ja Oma kaari. Lokeron muokkaus: **→ säätimiin** lataa lokeron säätimiin ja laittaa Morphin pois, jotta muokkaukset kuuluvat. Kun ääni on valmis, valitse lokerosta *Tallenna nykyiset säädöt tähän* ja laita Morph takaisin päälle.
 
 Miten liukuminen toimii:
 - **Jatkuvat säätimet** liukuvat tasaisesti. Venytys, Koko ja Pitoalue liukuvat suhteessa (geometrisesti), joten 0.3× → 3× kuulostaa tasaiselta.
@@ -96,13 +123,18 @@ Miten liukuminen toimii:
 - **Valinnat** (Pito, Gate-tila, Tahti, Askelia, Asteikko, 1 KISSA) vaihtuvat puolivälissä.
 - **Gate-askeleet** vaihtuvat yksi kerrallaan eri kohdissa, joten kuvio muuttuu vähitellen.
 - Jos gate on päällä vain toisessa lokerossa, gate häivytetään syvyyden kautta.
-- Kirjoitettu maukaisu (Kirjoita-kenttä) ei ole lokerokohtainen. Jos teksti on kirjoitettu, sitä käytetään kaikissa lokeroissa.
+- **Tekstit ovat lokerokohtaisia.** Kirjoita oma sana tai vuoropuhelu, tallenna se lokeroon ja tee sama seuraavalle. Myös presetistä ladattu teksti seuraa mukana. Liikuta Morphia pitkän pidon aikana. Äänellä on omat kopiot alkuperäisistä sanoista. Uusi lokeron sisältö kuuluu seuraavalla alukkeella.
+- 0.4-projektin yhteinen teksti kopioidaan vanhoihin lokeroihin latauksen yhteydessä. Liikeratanäyttö esikatselee morphia tyypillisillä varianteilla.
 
 Uuden instanssin lokerot ovat aluksi Kissa, Trancekissa ja Avaruuskissa.
 
 ## Tehdaspresetit
 
 Kissa · Ruokaa! · Harjattava kissa · Yksinäinen kissa · Venyvä kissa · Kissa muuttuu oudoksi · Trancekissa · Miau-tavut · Pilkottu mouru · Kiima-ulvonta · Kissakuoro · Kissanpentu · Trilli · Kehräys · Kehräysbasso · Sähinä · Sähisevä virveli · Murina · Leijona · Robottikissa · Putkikissa · Piirroskissa · Kirjoitettu: nnjjiaau · Kirjoitettu: mrrrau · Kirjoitettu: nau nau (gate) · Kirjoitettu: njiiaaauu · Avaruuskissa
+
+**Uudet 0.5.0-presetit**
+
+Paju kysyy · Rontti vastaa · Paju ja Rontti · Kumpi söi tonnikalan? · Sumu ikkunalla · Lintu! · Siru sanoo ö · Pakkasyön portinvartija · Riita kuussa · Radio Mörkö
 
 **Kehräysbasso** soittaa sävelkorkeutta. Transponointi on +36, joten soitettu sävel ja kehräyksen pulssitaajuus osuvat yhteen. Kokeile matalilla koskettimilla.
 
@@ -125,7 +157,7 @@ Jokainen nuotti arpoo yhden maukaisun. **Vaihtelu 0** soittaa aina tyypillisimm�
 
 **Äänenväri on kalibroitu aineistoon.** Ensimmäinen versio käytti ihmisen puhesyntetisaattorista tuttua alipäästökaskadia. Kun keskispektriä verrattiin aineistoon, synteesi osoittautui 2–3 kHz:n alueella lähes 40 dB liian tummaksi. Nyt formantit ovat rinnakkaisia kaistanpäästöjä, ja perustaajuutta heikennetään. Oktaavikaistoittain spektrin muoto vastaa oikeita maukaisuja 0,6–3,8 kHz:n alueella muutaman dB:n tarkkuudella.
 
-Rajoitukset: aineisto on 8 kHz:n näytetaajuudella, joten yli 4 kHz:n alueesta ei ole mittausta. Lisäksi formantit ovat harmonisten välein porrastettuja arvioita. Mouru, trilli, kehräys, sähinä ja murina ovat yhä käsin piirrettyjä, ja vanha käsin piirretty maukaisu on tallessa nimellä **Piirretty miau**.
+CatMeowsin 8 kHz:n näytetaajuus rajoittaa mittaukset alle 4 kHz:iin. Lisäksi formantit ovat harmonisten välein porrastettuja arvioita. Mouru, trilli, kehräys, sähinä ja murina ovat yhä käsin piirrettyjä, ja vanha käsin piirretty maukaisu on tallessa nimellä **Piirretty miau**.
 
 ```
 pip install librosa numpy scipy
@@ -135,9 +167,16 @@ python tools/extract_trajectory.py --plot maukaisu.wav  # yksittäisen äänitte
 
 Lähde: Ludovico ym., *CatMeows: A Publicly-Available Dataset of Cat Vocalizations* (2020), [zenodo.org/records/4008297](https://zenodo.org/records/4008297), lisenssi CC-BY-NC-4.0. Pluginissa ei ole näytteitä, vain äänitteistä mitatut käyrät. Ei-kaupalliseen käyttöön.
 
+### Lisäaineistot ja mittaukset
+
+Turkki-säädön pohjaksi mitattiin 95 CC0-leikettä [FSD50K](https://zenodo.org/records/4060432)-aineistosta (Fonseca ym., Meow-luokka ilman musiikkimerkintää). Aktiivisissa kehyksissä 4–8 kHz:n kaistan mediaanitaso oli −19,3 dB ja 8–12 kHz:n −35,9 dB suhteessa 0,5–4 kHz:iin. Mittaus on suuntaa antava. Tallentimet ja taustaäänet vaikuttavat tulokseen. `python tools/upper_bands.py polku/CC0` toistaa laskennan NumPyllä ja SciPyllä.
+
+WAV-tuonnin kokeessa hyväksyttiin 418/440 CatMeows-tiedostoa, 148/249 FSD50K-tiedostoa, 485/551 [Meow Dataset](https://github.com/haydenroche5/meow_dataset) -tiedostoa ja 38/40 [ESC-50](https://github.com/karolpiczak/ESC-50)-kissaleikettä. Tulos kertoo, mistä tiedostoista saatiin rajojen sisällä oleva käyrä. Sävelarvion osuvuutta ei mitattu käsin merkittyä vertailua vasten. Äänitteitä ei toimiteta lähdekoodin mukana.
+
 ## Kääntäminen itse
 
 ```
+git submodule update --init --recursive
 cmake -B build
 cmake --build build --config Release
 ```
@@ -145,6 +184,8 @@ cmake --build build --config Release
 JUCE haetaan automaattisesti.
 
 - **Testi**: `cmake -B build -DMI_BUILD_TESTS=ON` ja sen jälkeen `RenderTest`. Testi soittaa jokaisen presetin pluginin läpi, tarkistaa NaN-arvot ja hiljaisuuden ja tallentaa halutessa kuvan käyttöliittymästä (`RenderTest kuva.png`).
+- **Kuunteluvertailu**. Aja `RenderTest --meows tyhja-kansio [oma.wav]`. Saat kuusi stereo-WAVia sekä halutessasi seitsemännen, jossa kuullaan saman maukaisun perusversio ja kaksi eri kissaa tuodulla kaarella. Prosessorin turvaketju on käytössä. `RenderTest --inspect kansio1 kansio2` tarkistaa WAV-aineistot samalla lukijalla kuin editori.
+- **Moottoritesti**. Aja `g++ -std=c++17 -O2 tests/EngineTest.cpp -o EngineTest && ./EngineTest`. Testi tarkistaa mm. tekstien eliniän, lohkorajat, pidon, stereovastaukset, paniikin, WAV-analyysin ja eri näytetaajuudet.
 - **Demot ilman JUCEa**: `g++ -O2 -std=c++17 tools/render.cpp -o render && ./render demot` tekee demokappaleet WAV-tiedostoiksi.
 - **pluginval**: VST3 läpäisee tiukimman tason 10 (28.11.2026, v0.3.0, Linux-käännös).
 - **Uusi versio**: nosta versiota `CMakeLists.txt`:ssä. Mainin build tekee silloin GitHub-julkaisun automaattisesti.
