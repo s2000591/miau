@@ -169,6 +169,8 @@ Lähde: Ludovico ym., *CatMeows: A Publicly-Available Dataset of Cat Vocalizatio
 
 ### Lisäaineistot ja mittaukset
 
+[Viiden synteettisen maukaisun kuuntelukoe 25.12.2026](docs/kuuntelukoe-2026-12-25.md) sisältää kokeen asetukset, vertailun CatMeows-aineistoon ja perustelut seuraaville kokeille.
+
 Turkki-säädön pohjaksi mitattiin 95 CC0-leikettä [FSD50K](https://zenodo.org/records/4060432)-aineistosta (Fonseca ym., Meow-luokka ilman musiikkimerkintää). Aktiivisissa kehyksissä 4–8 kHz:n kaistan mediaanitaso oli −19,3 dB ja 8–12 kHz:n −35,9 dB suhteessa 0,5–4 kHz:iin. Mittaus on suuntaa antava. Tallentimet ja taustaäänet vaikuttavat tulokseen. `python tools/upper_bands.py polku/CC0` toistaa laskennan NumPyllä ja SciPyllä.
 
 WAV-tuonnin kokeessa hyväksyttiin 418/440 CatMeows-tiedostoa, 148/249 FSD50K-tiedostoa, 485/551 [Meow Dataset](https://github.com/haydenroche5/meow_dataset) -tiedostoa ja 38/40 [ESC-50](https://github.com/karolpiczak/ESC-50)-kissaleikettä. Tulos kertoo, mistä tiedostoista saatiin rajojen sisällä oleva käyrä. Sävelarvion osuvuutta ei mitattu käsin merkittyä vertailua vasten. Äänitteitä ei toimiteta lähdekoodin mukana.
