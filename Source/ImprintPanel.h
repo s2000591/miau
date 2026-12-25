@@ -15,11 +15,12 @@ public:
         load.setTooltip (mi::u8 ("Yksi maukaisu, WAV, 80 ms – 8 s. Voit myös pudottaa tiedoston ikkunaan. Projektiin jäävät vain käyrät."));
         clear.setTooltip (mi::u8 ("Poista oma sävel- ja voimakkuuskäyrä projektista."));
         status.setFont (juce::FontOptions (13.0f));
-        load.onClick = [this]
+        const juce::Component::SafePointer<ImprintPanel> safe (this);
+        load.onClick = [this, safe]
         {
             chooser = std::make_unique<juce::FileChooser> ("Miau WAV", juce::File(), "*.wav");
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                                  [safe = juce::Component::SafePointer<ImprintPanel> (this)] (const juce::FileChooser& f)
+                                  [safe] (const juce::FileChooser& f)
             {
                 if (safe && f.getResult().existsAsFile()) safe->open (f.getResult());
             });

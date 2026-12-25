@@ -156,6 +156,7 @@ struct Vocalization
     Track flutter {};              // r-värinän määrä (kirjoitettu maukaisu)
     Track nasalN {};               // 0 = m, 1 = n suljetulla suulla (kirjoitettu maukaisu)
     bool written = false;          // kirjoitettu maukaisu: ei Rääkäisy-alkua (teksti määrää alun)
+    float inflection = 0;         // ? tai ! tekstin lopussa, puolisävelaskelia
     float onsetMix = 1;           // kirjoitus sammuttaa automaattisen nj-alun asteittain morphissa
     float realMix = -1;            // morph: oikean kissan osuus (-1 = päätellään g1:stä)
 };
@@ -389,6 +390,7 @@ struct EngineParams
     float breath = 0.5f;     // Henkäys (0.5 = luonnollinen)
     float vibrato = 0;       // lisävibrato
     float screech = 0.5f;    // Rääkäisy: maukaisun alun m-murina, j-kohina ja karheus
+    const Vocalization* answer = nullptr;
     const Vocalization* written = nullptr; // kirjoitettu maukaisu (TextMeow.h), nullptr = pois
 
     Imprint imprint;
@@ -431,7 +433,7 @@ struct EngineParams
     float gateRise = 0;      // Gate-nousu (s): gate tulee mukaan pehmeästi nuotin alusta
     // Morph: ääntelytyyppien liikeradat sekoitetaan (Morph.h täyttää)
     bool typeMorph = false;
-    const Vocalization* mWritten[3] {};
+    const Vocalization* mWritten[3] {}, *mAnswer[3] {};
     int mType[3] { 0, 0, 0 };
     float mW[3] { 1, 0, 0 };
 };
@@ -468,6 +470,7 @@ inline void buildBlend (BlendVoc& b, const Vocalization* const src[3], const flo
     o.holdPos = mixS (&Vocalization::holdPos);
     o.holdLen = mixS (&Vocalization::holdLen);
     o.vibrato = mixS (&Vocalization::vibrato);
+    o.inflection = mixS (&Vocalization::inflection);
     o.onsetMix = mixS (&Vocalization::onsetMix);
     o.air = mixS (&Vocalization::air);
     o.gain = mixS (&Vocalization::gain);
@@ -647,6 +650,7 @@ private:
 struct Telemetry
 {
     std::atomic<float> playhead { -1.0f }, weird { 0.0f }, gate { 0.0f };
+    std::atomic<float> jaw[2] { { 0.0f }, { 0.0f } };
     std::atomic<bool> second { false };
     std::atomic<int> type { 0 }, variant { 0 }, gateStep { -1 };
 };
@@ -753,6 +757,7 @@ public:
         monoStack.clear();
         bend = modWheel = 0;
         tele.playhead.store (-1);
+        for (auto& j : tele.jaw) j.store (0);
         monoStack.reserve (256);
         purrDecay = std::exp (-1.0f / (0.012f * sr));
         agcC = 1 - std::exp (-1.0f / (0.06f * sr));
@@ -837,7 +842,6 @@ private:
 
     void start (Voice& v, int note, float velocity, bool answering)
     {
-        const bool wasActive = v.active;
         v.active = true; v.held = ! answering; v.releasing = answering;
         v.imprint = p.imprint;
         v.second = answering || (p.conversation == alternate && turn);
@@ -854,7 +858,6 @@ private:
         v.rng.s = 0x1234567u + (p.variation > 0 ? (uint32_t) ageCounter : 1u) * 2654435761u;
         roll (v);
         v.g1.phase = v.g2.phase = 0;
-        if (! wasActive || p.variation <= 0 || answering)
         {
             v.g1 = {}; v.g2 = {};
             v.drift = v.purrEnv = 0;
@@ -898,12 +901,13 @@ private:
                 const int ty = std::clamp (p.mType[k], 0, numTypes - 1);
                 const int n = variantCount (ty);
                 v.srcVar[k] = (n > 1 && var > 0.05f) ? (int) (v.rng.uni() * (float) n) % n : 0;
-                v.src[k] = p.mWritten[k] ? v.phrases[(size_t) k].capture (p.mWritten[k], ty)
-                                          : &vocFor (ty, v.srcVar[k]);
+                const auto* text = v.second && p.mAnswer[k] ? p.mAnswer[k] : p.mWritten[k];
+                v.src[k] = text ? v.phrases[(size_t) k].capture (text, ty) : &vocFor (ty, v.srcVar[k]);
             }
             v.blendW[0] = -1;
             updateBlend (v);
         }
+        else if (v.second && p.answer) v.vc = v.phrases[0].capture (p.answer, v.type);
         else if (p.written) v.vc = v.phrases[0].capture (p.written, v.type);
         v.vContour = 1 + 0.35f * var * v.rng.bip();
         v.vDur = 1 + 0.25f * var * v.rng.bip();
@@ -979,12 +983,19 @@ private:
         std::fill_n (side.begin(), n, 0.0f);
         computeGate (n);
         const Voice* newest = nullptr;
+        float jaw[2] {};
         for (auto& v : voices)
             if (v.active)
             {
                 renderVoice (v, n);
-                if (v.active && v.wait == 0 && (! newest || v.age > newest->age)) newest = &v;
+                if (v.active && v.wait == 0)
+                {
+                    if (! newest || v.age > newest->age) newest = &v;
+                    auto& open = jaw[v.second ? 1 : 0];
+                    open = std::max (open, clampf (v.prevAmp * (1 - v.mouthSm.z) * 1.5f, 0, 1));
+                }
             }
+        for (int i = 0; i < 2; ++i) tele.jaw[i].store (jaw[i]);
         const float vol = std::pow (10.0f, p.volumeDb / 20.0f);
         for (size_t s = 0; s < (size_t) n; ++s)
         {
@@ -1016,7 +1027,7 @@ private:
             const float u = clampf ((float) v.tNote / p.gateRise, 0, 1);
             rise = u * u * (3 - 2 * u);
         }
-        if (v.morphing && p.typeMorph) updateBlend (v);
+
 
         // --- toistopää ---
         if (mode == gateRetrig && trig && ! v.releasing && (rise >= 0.999f || v.rng.uni() < rise))
@@ -1080,7 +1091,7 @@ private:
         const float endBend = clampf ((phs - .55f) / .4f, 0, 1);
         const float pitch = lerp (vc.pitch.eval (phs), Imprint::at (v.imprint.pitch, phs), trace);
         const float arc = pitch * cat.arc * (1 + .38f * mood)
-                        + endBend * endBend * cat.ending;
+                        + endBend * endBend * (cat.ending + vc.inflection);
         float contour = arc * p.contour * v.vContour * (1 + 1.2f * w);
         v.vibPh += v.vibRate * cat.trill * ctlDt;
         const float vib = (vc.vibrato + p.vibrato * 0.8f) * std::sin (2 * pi * v.vibPh);
@@ -1241,6 +1252,7 @@ private:
     void renderVoice (Voice& v, int n)
     {
         if (v.vc == nullptr) { v.active = false; return; }
+        bool update = v.morphing && p.typeMorph;
         const float ctlDt = (float) ctl / sr;
         float* out = mix.data();
         const int mode = p.gateOn && ! v.answering ? p.gateMode : -1;
@@ -1252,6 +1264,7 @@ private:
         {
             if (v.framePos == 0)
             {
+                if (update) { updateBlend (v); update = false; }
                 updateFrame (v, gateBuf[(size_t) s0], v.pendingTrig || trigBuf[(size_t) s0] != 0, mode, ctlDt);
                 v.pendingTrig = false;
                 if (! v.active) return;

@@ -90,7 +90,9 @@ inline std::unique_ptr<WrittenMeow> buildWrittenMeow (const std::string& utf8, c
     using namespace written;
     std::vector<Seg> segs;
     int letters = 0;
-    for (uint32_t c : decodeUtf8 (utf8.substr (0, 4 * maxLetters)))
+    const auto first = utf8.find_first_not_of (" \t\n\r");
+    if (first == std::string::npos) return nullptr;
+    for (uint32_t c : decodeUtf8 (utf8.substr (first, 4 * maxLetters)))
     {
         if (++letters > maxLetters) break;
         Seg s;
@@ -162,8 +164,35 @@ inline std::unique_ptr<WrittenMeow> buildWrittenMeow (const std::string& utf8, c
     v.flutterHz = 0; v.flutterDepth = 0;
     v.air = 0.08f;
     v.gain = 1.0f;
+    const auto end = utf8.find_last_not_of (" \t\n\r");
+    if (end != std::string::npos)
+    {
+        if (utf8[end] == '?') v.inflection = 5.5f;
+        if (utf8[end] == '!') v.inflection = -4.5f;
+    }
     v.written = true;
     v.onsetMix = 0;
     return w;
+}
+
+constexpr int maxDialogue = 2 * maxLetters + 3; // kaksi repliikkiä ja " | "
+struct Dialogue
+{
+    std::unique_ptr<WrittenMeow> call, answer;
+    const Vocalization* get (bool second = false) const
+    {
+        auto* word = second && answer ? answer.get() : call.get();
+        return word ? &word->voc : nullptr;
+    }
+};
+
+inline Dialogue buildDialogue (const std::string& text, int type)
+{
+    const auto& base = vocFor (type, 0);
+    const auto split = text.find ('|');
+    Dialogue words;
+    words.call = buildWrittenMeow (text.substr (0, split), base);
+    if (split != std::string::npos) words.answer = buildWrittenMeow (text.substr (split + 1), base);
+    return words;
 }
 } // namespace miau

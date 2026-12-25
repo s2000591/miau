@@ -4,6 +4,7 @@
 //   ./build/RenderTest_artefacts/Release/RenderTest [kuva.png]
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "MeowClips.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 int main (int argc, char** argv)
@@ -14,6 +15,12 @@ int main (int argc, char** argv)
     const int block = 256;
     proc.setPlayConfigDetails (0, 2, sr, block);
     proc.prepareToPlay (sr, block);
+    if (argc >= 3 && juce::String (argv[1]) == "--meows")
+    {
+        const auto cwd = juce::File::getCurrentWorkingDirectory();
+        clips::run (proc, cwd.getChildFile (argv[2]), argc > 3 ? cwd.getChildFile (argv[3]) : juce::File());
+        return 0;
+    }
     int failures = 0;
 
     for (int pr = 0; pr < proc.getNumPrograms(); ++pr)
@@ -52,7 +59,7 @@ int main (int argc, char** argv)
         proc.setCurrentProgram (0);
         proc.storeSlotFromCurrent (0);
         proc.loadPresetToSlot (1, 6);
-        proc.loadPresetToSlot (2, 26);
+        proc.loadPresetToSlot (2, clips::preset (proc, "Avaruuskissa"));
         auto set = [&proc] (const char* pid, float v) { auto* rp = proc.apvts.getParameter (pid); rp->setValueNotifyingHost (rp->convertTo0to1 (v)); };
         set (mi::id::morphOn, 1); set (mi::id::morphCount, 1);
         proc.prepareToPlay (sr, block);
@@ -84,7 +91,7 @@ int main (int argc, char** argv)
         proc.setCurrentProgram (0);
         proc.setMeowText ("mrrrAAu");
         proc.storeSlotFromCurrent (0);
-        proc.loadPresetToSlot (1, 22);
+        proc.loadPresetToSlot (1, clips::preset (proc, "Kirjoitettu: nnjjiaau"));
         proc.setMeowText ("");
         juce::MemoryBlock state;
         proc.getStateInformation (state);
@@ -98,12 +105,29 @@ int main (int argc, char** argv)
         std::puts ("Tekstilokerot ja tilan palautus tarkistettu");
     }
 
+    {
+        miau::Imprint curve;
+        curve.duration = .93f;
+        curve.pitch[7] = 4;
+        curve.energy[7] = .83f;
+        proc.setImprint (curve);
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        proc.setImprint ({});
+        if (proc.imprintDuration() > 0) ++failures;
+        proc.setStateInformation (state.getData(), (int) state.getSize());
+        miau::Phrase copies[3];
+        auto params = proc.preview (copies);
+        if (! params.imprint.valid() || params.trace < .99f || std::abs (params.imprint.energy[7] - .83f) > .001f
+            || std::abs (params.imprint.pitch[7] - 4) > .001f) ++failures;
+        proc.setImprint ({});
+        std::puts ("Oma kaari ja tilan palautus tarkistettu");
+    }
+
     if (argc > 1)
     {
-        int snap = 3;
-        for (int i = 0; i < proc.getNumPrograms(); ++i)
-            if (proc.getProgramName (i).startsWith ("Kirjoitettu")) { snap = i; break; }
-        proc.setCurrentProgram (snap);
+        proc.setCurrentProgram (clips::preset (proc, "Paju ja Rontti"));
+        proc.prepareToPlay (sr, block);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         ed->setVisible (true);
         auto img = ed->createComponentSnapshot (ed->getLocalBounds());

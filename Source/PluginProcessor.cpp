@@ -91,7 +91,7 @@ void MiauProcessor::ensureSlots()
 void MiauProcessor::rebuildSlotCache()
 {
     miau::EngineParams tmp[numSlots];
-    std::unique_ptr<miau::WrittenMeow> words[numSlots];
+    miau::Dialogue words[numSlots];
     for (int k = 0; k < numSlots; ++k)
     {
         auto t = slotTree (k);
@@ -104,30 +104,29 @@ void MiauProcessor::rebuildSlotCache()
             auto* rp = apvts.getParameter (pid);
             return rp->convertFrom0to1 (rp->getDefaultValue());
         });
-        words[k] = miau::buildWrittenMeow (t.getProperty ("meowText").toString().substring (0, miau::maxLetters).toStdString(),
-                                           miau::vocFor (tmp[k].type, 0));
+        words[k] = miau::buildDialogue (t.getProperty ("meowText").toString().substring (0, miau::maxDialogue).toStdString(), tmp[k].type);
     }
     const juce::SpinLock::ScopedLockType sl (slotLock);
     for (int k = 0; k < numSlots; ++k)
     {
         slotParams[k] = tmp[k];
-        slotText[k].swap (words[k]);
+        std::swap (slotText[k], words[k]);
     }
     dirty = true;
 }
 
 void MiauProcessor::setMeowText (const juce::String& text)
 {
-    apvts.state.setProperty ("meowText", text.substring (0, miau::maxLetters), nullptr);
+    apvts.state.setProperty ("meowText", text.substring (0, miau::maxDialogue), nullptr);
     rebuildWritten();
 }
 
 void MiauProcessor::rebuildWritten()
 {
     // Ääntely voi vaihtua automaatiolla. Sen sävelkaari sidotaan vasta nuotin alussa.
-    auto next = miau::buildWrittenMeow (getMeowText().substring (0, miau::maxLetters).toStdString(), miau::vocFor (0, 0));
+    auto next = miau::buildDialogue (getMeowText().substring (0, miau::maxDialogue).toStdString(), 0);
     const juce::SpinLock::ScopedLockType sl (slotLock);
-    written.swap (next);
+    std::swap (written, next);
     dirty = true;
 }
 
@@ -192,28 +191,30 @@ void MiauProcessor::syncCache()
 {
     if (! dirty) return;
     audioImprint = imprint;
-    audioText.capture (written ? &written->voc : nullptr, 0);
+    audioText.capture (written.get(), 0);
+    audioAnswer.capture (written.answer ? written.get (true) : nullptr, 0);
     for (int k = 0; k < numSlots; ++k)
     {
         slotAudio[k] = slotParams[k];
-        slotAudio[k].written = slotAudioText[k].capture (slotText[k] ? &slotText[k]->voc : nullptr, slotParams[k].type);
+        slotAudio[k].written = slotAudioText[k].capture (slotText[k].get(), slotParams[k].type);
+        slotAudio[k].answer = slotAnswer[k].capture (slotText[k].answer ? slotText[k].get (true) : nullptr, slotParams[k].type);
     }
     dirty = false;
 }
 
-miau::EngineParams MiauProcessor::preview (miau::Phrase (&phrases)[3]) const
+miau::EngineParams MiauProcessor::preview (miau::Phrase (&phrases)[3], bool second) const
 {
     auto e = readParams();
     const juce::SpinLock::ScopedLockType sl (slotLock);
     e.imprint = imprint;
     if (p (mi::id::morphOn) < 0.5f)
     {
-        e.written = phrases[0].capture (written ? &written->voc : nullptr, e.type);
+        e.written = phrases[0].capture (written.get (second), e.type);
         return e;
     }
     auto m = miau::morphParams (slotParams, (int) p (mi::id::morphCount) + 2, p (mi::id::morph));
     for (int k = 0; k < numSlots; ++k)
-        m.mWritten[k] = phrases[k].capture (slotText[k] ? &slotText[k]->voc : nullptr, slotParams[k].type);
+        m.mWritten[k] = phrases[k].capture (slotText[k].get (second), slotParams[k].type);
     m.trace = e.trace;
     m.imprint = imprint;
     return m;
@@ -323,6 +324,7 @@ void MiauProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (sl.isLocked()) syncCache();
     }
     ep.written = audioText.get();
+    ep.answer = audioAnswer.get();
     if (p (mi::id::morphOn) > 0.5f)
     {
         const int count = (int) std::lround (p (mi::id::morphCount)) + 2;

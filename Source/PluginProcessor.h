@@ -45,7 +45,7 @@ public:
     juce::String getMeowText() const { return apvts.state.getProperty ("meowText", "").toString(); }
     void setImprint (const miau::Imprint& curve);
     float imprintDuration() const;
-    miau::EngineParams preview (miau::Phrase (&phrases)[3]) const;
+    miau::EngineParams preview (miau::Phrase (&phrases)[3], bool second = false) const;
 
     // Morph-lokerot A, B, C: kukin on tilannekuva kaikista säätimistä (paitsi morph-säätimet).
     // Tallentuvat projektin mukana (ValueTree-lapsi MORPH).
@@ -64,8 +64,8 @@ private:
     void rebuildSlotCache();
 
     mutable juce::SpinLock slotLock;
-    std::unique_ptr<miau::WrittenMeow> written, slotText[numSlots];
-    miau::Phrase audioText, slotAudioText[numSlots];
+    miau::Dialogue written, slotText[numSlots];
+    miau::Phrase audioText, audioAnswer, slotAudioText[numSlots], slotAnswer[numSlots];
     miau::Imprint imprint, audioImprint;
     void readImprint();
     bool dirty = true;

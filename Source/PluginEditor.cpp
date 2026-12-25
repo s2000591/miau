@@ -191,7 +191,8 @@ void TrajectoryView::paint (juce::Graphics& g)
     auto plot = r.reduced (12, 10).withTrimmedTop (14);
     // soiva ääni näyttää oman varianttinsa, muuten tyypillisin
     const float phNow = tele.playhead.load();
-    const auto e = proc.preview (phrases);
+    const bool responding = phNow >= 0 && tele.second.load();
+    const auto e = proc.preview (phrases, responding);
     const int type = phNow >= 0 && ! e.typeMorph ? tele.type.load() : e.type;
     const int variant = phNow >= 0 ? tele.variant.load() : 0;
     const auto* chosen = e.written ? e.written : &miau::vocFor (type, variant);
@@ -206,7 +207,6 @@ void TrajectoryView::paint (juce::Graphics& g)
     }
     const auto& vc = *chosen;
     const auto& td = miau::types()[(size_t) type];
-    const bool responding = phNow >= 0 && tele.second.load();
     const auto& cat = responding ? e.partner : e.cat;
     const float trace = e.imprint.valid() ? e.trace : 0;
     const float contour = e.contour * cat.arc * (1 + .38f * (responding ? -.8f : 1) * e.mood);
@@ -277,7 +277,7 @@ void TrajectoryView::paint (juce::Graphics& g)
         const float t = i / 200.0f;
         const float pitch = miau::lerp (vc.pitch.eval (t), miau::Imprint::at (e.imprint.pitch, t), trace);
         const float end = juce::jlimit (0.0f, 1.0f, (t - .55f) / .4f);
-        const float st = juce::jlimit (-12.0f, 12.0f, pitch * contour + end * end * cat.ending * e.contour);
+        const float st = juce::jlimit (-12.0f, 12.0f, pitch * contour + end * end * (cat.ending + vc.inflection) * e.contour);
         const float y = plot.getCentreY() - st / 12.0f * plot.getHeight() * 0.45f;
         if (i == 0) pp.startNewSubPath (plot.getX(), y); else pp.lineTo (plot.getX() + t * plot.getWidth(), y);
     }
@@ -556,7 +556,7 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     const auto tip = u8 ("Kirjoita maukaisu, esim. nnjjiaau, mrrrau tai nau. Kirjaimet: vokaalit a e i o u y ä ö, "
                          "m n (nasaalit), j (kohinainen nj-alku), w l, r (värinä), h (henkäys), välilyönti = tauko. "
                          "Toistettu kirjain = pidempi, ISO KIRJAIN = korostus. Sävelkaari tulee Ääntely-valinnasta. "
-                         "Tyhjä = valittu ääntely sellaisenaan.");
+                         "Kaverin oma vastaus pystyviivan jälkeen: njii? | mrrRAU! Kysymys nousee, huudahdus laskee. Enintään 40 merkkiä per kissa. Tyhjä = valittu ääntely sellaisenaan.");
     textLabel.setTooltip (tip);
     meowText.setTooltip (tip);
     meowText.setTextToShowWhenEmpty (u8 ("esim. nnjjiaau (tyhjä = pois)"), dim);
@@ -564,7 +564,7 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     meowText.setColour (juce::TextEditor::textColourId, text);
     meowText.setColour (juce::TextEditor::focusedOutlineColourId, amber);
     meowText.setColour (juce::TextEditor::outlineColourId, line);
-    meowText.setInputRestrictions (miau::maxLetters);
+    meowText.setInputRestrictions (miau::maxDialogue);
     meowText.setText (p.getMeowText(), false);
     meowText.onTextChange = [this] { proc.setMeowText (meowText.getText()); };
     meowText.onReturnKey = [this] { meowText.giveAwayKeyboardFocus(); };
@@ -590,7 +590,32 @@ void MiauEditor::paint (juce::Graphics& g)
     g.drawText ("Miau", 14, 6, 100, 32, juce::Justification::left);
     g.setColour (dim);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText (juce::String ("v") + MI_VERSION + u8 ("  ·  kissaäänisyntikka"), 86, 16, 260, 18, juce::Justification::left);
+    g.drawText (juce::String ("v") + MI_VERSION, 85, 15, 80, 18, juce::Justification::left);
+    // Molemmat leuat näyttävät oman äänen avautumisen, myös päällekkäin.
+    for (int i = 0; i < 2; ++i)
+    {
+        const float x = 236.0f + (float) i * 57;
+        const float jaw = proc.telemetry().jaw[i].load();
+        const auto colour = (i == 0 ? amber : teal).withAlpha (.58f + .42f * jaw);
+        juce::Path face;
+        face.startNewSubPath (x - 17, 26);
+        face.lineTo (x - 16, 9); face.lineTo (x - 7, 16);
+        face.quadraticTo (x, 13, x + 7, 16);
+        face.lineTo (x + 16, 9); face.lineTo (x + 17, 26);
+        face.cubicTo (x + 17, 44, x - 17, 44, x - 17, 26);
+        g.setColour (colour);
+        g.fillPath (face);
+        for (float dir : { -1.0f, 1.0f })
+        {
+            g.setColour (colour);
+            for (float dy : { -1.0f, 1.0f })
+                g.drawLine (x + dir * 14, 29 + dy, x + dir * 22, 29 + dy * 3);
+            g.setColour (bg);
+            const float h = 1.6f + 3 * jaw;
+            g.fillEllipse (x + dir * 7 - 2, 24 - h / 2, 4, h);
+        }
+        g.fillEllipse (x - 3, 29 - 2 * jaw, 6, 1.8f + 6 * jaw);
+    }
 }
 
 void MiauEditor::resized()
@@ -628,6 +653,7 @@ void MiauEditor::resized()
 void MiauEditor::timerCallback()
 {
     trajectory.repaint();
+    repaint (211, 2, 115, 44);
     steps.poll();
     morph.poll();
     meowText.setEnabled (proc.apvts.getRawParameterValue (mi::id::morphOn)->load() < 0.5f);

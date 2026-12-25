@@ -216,7 +216,7 @@ inline const std::vector<Preset>& factoryPresets()
         { "Paju kysyy", { { "cat", 1 }, { "mood", .27f }, { "holdMode", 0 }, { "fur", .83f }, { "variation", .23f } } },
         { "Rontti vastaa", { { "cat", 2 }, { "mood", .31f }, { "holdMode", 0 }, { "fur", .76f }, { "type", 6 } }, "mrrrAAu" },
         { "Paju ja Rontti", { { "cat", 1 }, { "partner", 2 }, { "conversation", 2 }, { "replyTime", .61f },
-                               { "mood", .32f }, { "width", .81f }, { "holdMode", 0 }, { "variation", .16f }, { "fur", .8f } }, "njiiAAuu" },
+                               { "mood", .32f }, { "width", .81f }, { "holdMode", 0 }, { "variation", .16f }, { "fur", .8f } }, "njiiAAuu? | mrrRAU!" },
         { "Kumpi söi tonnikalan?", { { "cat", 4 }, { "partner", 5 }, { "conversation", 1 }, { "mood", .61f },
                                      { "width", .9f }, { "holdMode", 0 }, { "fur", .88f }, { "variation", .1f } } },
         { "Sumu ikkunalla", { { "cat", 3 }, { "mood", -.6f }, { "fur", .78f }, { "room", .32f }, { "holdMode", 0 } }, "hniiaau" },
@@ -227,7 +227,7 @@ inline const std::vector<Preset>& factoryPresets()
         { "Pakkasyön portinvartija", { { "type", 1 }, { "cat", 5 }, { "transpose", -4 }, { "weird", .66f },
                                         { "weirdTime", 2 }, { "freeze", .86f }, { "vowel", .34f }, { "melt", .41f }, { "room", .43f } } },
         { "Riita kuussa", { { "cat", 6 }, { "partner", 4 }, { "conversation", 2 }, { "replyTime", .26f }, { "width", 1 },
-                             { "weird", .64f }, { "chatter", .84f }, { "holdMode", 0 }, { "room", .42f }, { "comb", -.52f } }, "rriiÄÄou" },
+                             { "weird", .64f }, { "chatter", .84f }, { "holdMode", 0 }, { "room", .42f }, { "comb", -.52f } }, "rriiÄÄou! | nJiii?" },
         { "Radio Mörkö", { { "cat", 5 }, { "mood", .54f }, { "type", 5 }, { "formShift", 8 }, { "comb", .86f },
                            { "combTune", -16 }, { "chaos", .45f }, { "width", .82f }, { "chatter", .83f }, { "room", .33f } } },
     };
