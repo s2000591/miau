@@ -36,6 +36,24 @@ inline EngineParams morphParams (const EngineParams* slots, int count, float m)
     o.vibrato = L (a.vibrato, b.vibrato);
     o.screech = L (a.screech, b.screech);
 
+    auto cat = [&] (Cat x, Cat y)
+    {
+        return Cat { G (x.size, y.size), G (x.duration, y.duration), L (x.arc, y.arc),
+                     L (x.pressure, y.pressure), L (x.rasp, y.rasp), L (x.air, y.air),
+                     L (x.trill, y.trill), L (x.ending, y.ending) };
+    };
+    o.cat = cat (a.cat, b.cat);
+    o.partner = cat (a.partner, b.partner);
+    o.mood = L (a.mood, b.mood);
+    o.purity = L (a.purity, b.purity);
+    o.strain = L (a.strain, b.strain);
+    o.freeze = L (a.freeze, b.freeze);
+    o.vowel = L (a.vowel, b.vowel);
+    o.fur = L (a.fur, b.fur);
+    o.chatter = L (a.chatter, b.chatter);
+    o.replyTime = L (a.replyTime, b.replyTime);
+    o.width = L (a.width, b.width);
+
     o.stretch = G (a.stretch, b.stretch);
     o.holdPos = L (a.holdPos, b.holdPos);
     o.holdLen = G (a.holdLen, b.holdLen);
@@ -84,7 +102,15 @@ inline EngineParams morphParams (const EngineParams* slots, int count, float m)
 
     // ääntelyt: lokeroiden liikeradat sekoittuvat
     o.typeMorph = true;
-    for (int k = 0; k < 3; ++k) { o.mType[k] = slots[std::min (k, count - 1)].type; o.mW[k] = 0; }
+    o.written = o.answer = nullptr;
+    for (int k = 0; k < 3; ++k)
+    {
+        const auto& slot = slots[std::min (k, count - 1)];
+        o.mType[k] = slot.type;
+        o.mWritten[k] = slot.written;
+        o.mAnswer[k] = slot.answer;
+        o.mW[k] = 0;
+    }
     o.mW[lo] = 1 - t;
     o.mW[lo + 1] = t;
     o.type = t < 0.5f ? a.type : b.type;

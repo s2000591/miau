@@ -2,3 +2,5 @@ build/
 *.wav
 .vs/
 .vscode/
+
+__pycache__/

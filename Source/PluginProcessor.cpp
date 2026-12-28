@@ -7,7 +7,6 @@ MiauProcessor::MiauProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", mi::createLayout())
 {
-    apvts.addParameterListener (mi::id::type, this);
     ensureSlots();
 }
 
@@ -20,11 +19,12 @@ juce::ValueTree MiauProcessor::slotTree (int slot)
     return morph.getChild (juce::jlimit (0, numSlots - 1, slot));
 }
 
-void MiauProcessor::writeSlot (int slot, const juce::String& name, const std::function<float (const juce::String&)>& value)
+void MiauProcessor::writeSlot (int slot, const juce::String& name, const juce::String& text, const std::function<float (const juce::String&)>& value)
 {
     auto t = slotTree (slot);
     t.removeAllProperties (nullptr);
     t.setProperty ("name", name, nullptr);
+    t.setProperty ("meowText", text, nullptr);
     for (auto* prm : getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
             if (! mi::isMorphParam (rp->paramID))
@@ -34,7 +34,7 @@ void MiauProcessor::writeSlot (int slot, const juce::String& name, const std::fu
 
 void MiauProcessor::storeSlotFromCurrent (int slot)
 {
-    writeSlot (slot, u8 ("Omat säädöt"), [this] (const juce::String& pid) { return apvts.getRawParameterValue (pid)->load(); });
+    writeSlot (slot, u8 ("Omat säädöt"), getMeowText(), [this] (const juce::String& pid) { return apvts.getRawParameterValue (pid)->load(); });
 }
 
 void MiauProcessor::loadPresetToSlot (int slot, int presetIndex)
@@ -42,7 +42,7 @@ void MiauProcessor::loadPresetToSlot (int slot, int presetIndex)
     const auto& presets = mi::factoryPresets();
     if (! juce::isPositiveAndBelow (presetIndex, (int) presets.size())) return;
     const auto& pr = presets[(size_t) presetIndex];
-    writeSlot (slot, mi::u8 (pr.name), [this, &pr] (const juce::String& pid)
+    writeSlot (slot, mi::u8 (pr.name), mi::u8 (pr.text), [this, &pr] (const juce::String& pid)
     {
         for (const auto& [id, v] : pr.values)
             if (pid == id) return v;
@@ -62,6 +62,7 @@ void MiauProcessor::applySlotToKnobs (int slot)
             const float v = t.hasProperty (key) ? (float) (double) t.getProperty (key) : rp->convertFrom0to1 (rp->getDefaultValue());
             rp->setValueNotifyingHost (rp->convertTo0to1 (v));
         }
+    setMeowText (t.getProperty ("meowText").toString());
     if (auto* m = apvts.getParameter (mi::id::morphOn)) m->setValueNotifyingHost (0.0f);
 }
 
@@ -90,9 +91,12 @@ void MiauProcessor::ensureSlots()
 void MiauProcessor::rebuildSlotCache()
 {
     miau::EngineParams tmp[numSlots];
+    miau::Dialogue words[numSlots];
     for (int k = 0; k < numSlots; ++k)
     {
         auto t = slotTree (k);
+        // 0.4: sama teksti kaikilla lokeroilla. Tallenna se kerran siirrossa.
+        if (! t.hasProperty ("meowText")) t.setProperty ("meowText", getMeowText(), nullptr);
         tmp[k] = paramsFrom ([this, &t] (const char* pid)
         {
             const juce::Identifier key (pid);
@@ -100,34 +104,148 @@ void MiauProcessor::rebuildSlotCache()
             auto* rp = apvts.getParameter (pid);
             return rp->convertFrom0to1 (rp->getDefaultValue());
         });
+        words[k] = miau::buildDialogue (t.getProperty ("meowText").toString().substring (0, miau::maxDialogue).toStdString(), tmp[k].type);
     }
     const juce::SpinLock::ScopedLockType sl (slotLock);
-    for (int k = 0; k < numSlots; ++k) slotParams[k] = tmp[k];
-}
-
-MiauProcessor::~MiauProcessor()
-{
-    apvts.removeParameterListener (mi::id::type, this);
-    cancelPendingUpdate();
+    for (int k = 0; k < numSlots; ++k)
+    {
+        slotParams[k] = tmp[k];
+        std::swap (slotText[k], words[k]);
+    }
+    dirty = true;
 }
 
 void MiauProcessor::setMeowText (const juce::String& text)
 {
-    apvts.state.setProperty ("meowText", text, nullptr);
+    apvts.state.setProperty ("meowText", text.substring (0, miau::maxDialogue), nullptr);
     rebuildWritten();
 }
 
 void MiauProcessor::rebuildWritten()
 {
-    const auto text = getMeowText().trim();
-    if (text.isEmpty()) { written.store (nullptr); return; }
-    const int type = juce::jlimit (0, miau::numTypes - 1, (int) std::lround (p (mi::id::type)));
-    auto w = miau::buildWrittenMeow (text.toStdString(), miau::vocFor (type, 0));
-    if (w == nullptr) { written.store (nullptr); return; }
-    written.store (&w->voc);
-    writtenKeep.push_back (std::move (w));
-    // pidetään vain viimeisimmät; soiva ääni käyttää korkeintaan muutaman sekunnin vanhaa
-    if (writtenKeep.size() > 64) writtenKeep.erase (writtenKeep.begin(), writtenKeep.begin() + 32);
+    // Ääntely voi vaihtua automaatiolla. Sen sävelkaari sidotaan vasta nuotin alussa.
+    auto next = miau::buildDialogue (getMeowText().substring (0, miau::maxDialogue).toStdString(), 0);
+    const juce::SpinLock::ScopedLockType sl (slotLock);
+    std::swap (written, next);
+    dirty = true;
+}
+
+void MiauProcessor::setImprint (const miau::Imprint& curve)
+{
+    juce::ValueTree data ("IMPRINT");
+    if (curve.valid())
+    {
+        data.setProperty ("duration", curve.duration, nullptr);
+        if (curve.hasTone) data.setProperty ("toneVersion", 1, nullptr);
+        for (size_t i = 0; i < curve.pitch.size(); ++i)
+        {
+            juce::ValueTree point ("POINT");
+            point.setProperty ("pitch", curve.pitch[i], nullptr);
+            point.setProperty ("energy", curve.energy[i], nullptr);
+            if (curve.hasTone)
+            {
+                point.setProperty ("air", curve.air[i], nullptr);
+                for (size_t k = 0; k < curve.partial.size(); ++k)
+                    point.setProperty (juce::Identifier ("h" + juce::String ((int) k + 1)), curve.partial[k][i], nullptr);
+            }
+            data.appendChild (point, nullptr);
+        }
+    }
+    const auto old = apvts.state.getChildWithName ("IMPRINT");
+    if (old.isValid()) apvts.state.removeChild (old, nullptr);
+    if (curve.valid()) apvts.state.appendChild (data, nullptr);
+    readImprint();
+    auto setAmount = [this] (const char* id, bool active)
+    {
+        auto* amount = apvts.getParameter (id);
+        amount->beginChangeGesture();
+        amount->setValueNotifyingHost (active ? 1.0f : 0.0f);
+        amount->endChangeGesture();
+    };
+    setAmount (mi::id::trace, curve.valid());
+    setAmount (mi::id::tone, curve.valid() && curve.hasTone);
+}
+
+float MiauProcessor::imprintDuration() const
+{
+    const juce::SpinLock::ScopedLockType sl (slotLock);
+    return imprint.duration;
+}
+
+void MiauProcessor::readImprint()
+{
+    const auto data = apvts.state.getChildWithName ("IMPRINT");
+    miau::Imprint tmp;
+    if (data.getNumChildren() == miau::Imprint::count)
+    {
+        const float duration = (float) (double) data.getProperty ("duration");
+        if (duration >= .07f && duration <= 8.01f) tmp.duration = duration;
+        tmp.hasTone = tmp.valid() && (int) data.getProperty ("toneVersion", 0) == 1;
+        for (int i = 0; i < miau::Imprint::count; ++i)
+        {
+            const auto point = data.getChild (i);
+            const float pitch = (float) (double) point.getProperty ("pitch");
+            const float energy = (float) (double) point.getProperty ("energy");
+            if (! (pitch >= -12 && pitch <= 12 && energy >= 0 && energy <= 1.001f))
+            {
+                tmp = {};
+                break;
+            }
+            tmp.pitch[(size_t) i] = pitch;
+            tmp.energy[(size_t) i] = energy;
+            // Vanha projekti tai vajaa sointidata säilyttää toimivan kaaren.
+            if (tmp.hasTone)
+            {
+                const auto readLevel = [&] (const juce::Identifier& key)
+                {
+                    const float x = (float) (double) point.getProperty (key, -1.0);
+                    if (x >= 0 && x <= 1.001f) return x;
+                    tmp.hasTone = false;
+                    return 0.0f;
+                };
+                tmp.air[(size_t) i] = readLevel ("air");
+                for (size_t k = 0; k < tmp.partial.size(); ++k)
+                    tmp.partial[k][(size_t) i] = readLevel (juce::Identifier ("h" + juce::String ((int) k + 1)));
+            }
+        }
+    }
+    const juce::SpinLock::ScopedLockType sl (slotLock);
+    imprint = tmp;
+    dirty = true;
+}
+
+void MiauProcessor::syncCache()
+{
+    if (! dirty) return;
+    audioImprint = imprint;
+    audioText.capture (written.get(), 0);
+    audioAnswer.capture (written.answer ? written.get (true) : nullptr, 0);
+    for (int k = 0; k < numSlots; ++k)
+    {
+        slotAudio[k] = slotParams[k];
+        slotAudio[k].written = slotAudioText[k].capture (slotText[k].get(), slotParams[k].type);
+        slotAudio[k].answer = slotAnswer[k].capture (slotText[k].answer ? slotText[k].get (true) : nullptr, slotParams[k].type);
+    }
+    dirty = false;
+}
+
+miau::EngineParams MiauProcessor::preview (miau::Phrase (&phrases)[3], bool second) const
+{
+    auto e = readParams();
+    const juce::SpinLock::ScopedLockType sl (slotLock);
+    e.imprint = imprint;
+    if (p (mi::id::morphOn) < 0.5f)
+    {
+        e.written = phrases[0].capture (written.get (second), e.type);
+        return e;
+    }
+    auto m = miau::morphParams (slotParams, (int) p (mi::id::morphCount) + 2, p (mi::id::morph));
+    for (int k = 0; k < numSlots; ++k)
+        m.mWritten[k] = phrases[k].capture (slotText[k].get (second), slotParams[k].type);
+    m.trace = e.trace;
+    m.tone = e.tone;
+    m.imprint = imprint;
+    return m;
 }
 
 bool MiauProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -142,7 +260,7 @@ void MiauProcessor::prepareToPlay (double sampleRate, int)
     engine.setParams (readParams());
     {
         const juce::SpinLock::ScopedLockType sl (slotLock);
-        for (int k = 0; k < numSlots; ++k) slotAudio[k] = slotParams[k];
+        syncCache();
     }
     prepared = true;
 }
@@ -150,7 +268,8 @@ void MiauProcessor::prepareToPlay (double sampleRate, int)
 miau::EngineParams MiauProcessor::readParams() const
 {
     auto e = paramsFrom ([this] (const char* pid) { return p (pid); });
-    e.written = written.load();
+    e.trace = p (mi::id::trace);
+    e.tone = p (mi::id::tone);
     return e;
 }
 
@@ -168,6 +287,23 @@ miau::EngineParams MiauProcessor::paramsFrom (const std::function<float (const c
     e.breath = p (id::breath);
     e.vibrato = p (id::vibrato);
     e.screech = p (id::screech);
+
+    auto cat = [&p] (const char* name)
+    {
+        return miau::cats[(size_t) std::clamp ((int) std::lround (p (name)), 0, (int) std::size (miau::cats) - 1)];
+    };
+    e.cat = cat (id::cat);
+    e.partner = cat (id::partner);
+    e.conversation = std::clamp ((int) std::lround (p (id::conversation)), 0, 2);
+    e.mood = p (id::mood);
+    e.purity = p (id::purity);
+    e.strain = p (id::strain);
+    e.fur = p (id::fur);
+    e.chatter = p (id::chatter);
+    e.freeze = p (id::freeze);
+    e.vowel = p (id::vowel);
+    e.replyTime = p (id::replyTime);
+    e.width = p (id::width);
 
     e.stretch = p (id::stretch);
     e.holdMode = juce::jlimit (0, 3, (int) std::lround (p (id::holdMode)));
@@ -214,19 +350,22 @@ void MiauProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         return;
 
     auto ep = readParams();
+    {
+        const juce::SpinLock::ScopedTryLockType sl (slotLock);
+        if (sl.isLocked()) syncCache();
+    }
+    ep.written = audioText.get();
+    ep.answer = audioAnswer.get();
     if (p (mi::id::morphOn) > 0.5f)
     {
-        {
-            const juce::SpinLock::ScopedTryLockType sl (slotLock);
-            if (sl.isLocked())
-                for (int k = 0; k < numSlots; ++k) slotAudio[k] = slotParams[k];
-        }
         const int count = (int) std::lround (p (mi::id::morphCount)) + 2;
         auto m = miau::morphParams (slotAudio, count, p (mi::id::morph));
         m.volumeDb = ep.volumeDb; // voimakkuus pysyy aina säätimessä
-        m.written = ep.written;
+        m.trace = ep.trace;
+        m.tone = ep.tone;
         ep = m;
     }
+    ep.imprint = audioImprint;
     engine.setParams (ep);
     {
         double bpm = 120.0, ppqPos = 0.0;
@@ -307,7 +446,12 @@ void MiauProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             auto tree = juce::ValueTree::fromXml (*xml);
             currentProgram = (int) tree.getProperty ("program", 0);
+            if (! tree.getChildWithProperty ("id", mi::id::strain).isValid())
+                apvts.getParameter (mi::id::strain)->setValueNotifyingHost (0.f);
+            if (! tree.getChildWithProperty ("id", mi::id::purity).isValid())
+                apvts.getParameter (mi::id::purity)->setValueNotifyingHost (0.f);
             apvts.replaceState (tree);
+            readImprint();
             ensureSlots(); // vanha projekti ilman lokeroita saa oletukset
             // asetetaan kaikki arvot suoraan (APVTS voi jättää pyöristetyn arvon päivittämättä)
             for (auto c : tree)

@@ -154,6 +154,35 @@ void Section::resized()
 }
 
 // ---------------------------------------------------------------------------
+void TrajectoryView::mouseDown (const juce::MouseEvent& event)
+{
+    if (proc.apvts.getRawParameterValue (mi::id::morphOn)->load() > .5f) return;
+    if (proc.apvts.getRawParameterValue (mi::id::freeze)->load() <= 0)
+    {
+        auto* lock = proc.apvts.getParameter (mi::id::freeze);
+        lock->beginChangeGesture();
+        lock->setValueNotifyingHost (1);
+        lock->endChangeGesture();
+    }
+    dragging = true;
+    proc.apvts.getParameter (mi::id::vowel)->beginChangeGesture();
+    mouseDrag (event);
+}
+
+void TrajectoryView::mouseDrag (const juce::MouseEvent& event)
+{
+    if (! dragging) return;
+    const float t = (event.position.x - 12) / (float) std::max (1, getWidth() - 24);
+    proc.apvts.getParameter (mi::id::vowel)->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, t));
+    repaint();
+}
+
+void TrajectoryView::mouseUp (const juce::MouseEvent&)
+{
+    if (dragging) proc.apvts.getParameter (mi::id::vowel)->endChangeGesture();
+    dragging = false;
+}
+
 void TrajectoryView::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
@@ -162,25 +191,39 @@ void TrajectoryView::paint (juce::Graphics& g)
     auto plot = r.reduced (12, 10).withTrimmedTop (14);
     // soiva ääni näyttää oman varianttinsa, muuten tyypillisin
     const float phNow = tele.playhead.load();
-    const int type = phNow >= 0 ? tele.type.load()
-                                : juce::jlimit (0, miau::numTypes - 1, (int) apvts.getRawParameterValue (mi::id::type)->load());
+    const bool responding = phNow >= 0 && tele.second.load();
+    const auto e = proc.preview (phrases, responding);
+    const int type = phNow >= 0 && ! e.typeMorph ? tele.type.load() : e.type;
     const int variant = phNow >= 0 ? tele.variant.load() : 0;
-    const auto* wv = getWritten ? getWritten() : nullptr;
-    const auto& vc = wv != nullptr ? *wv : miau::vocFor (type, variant);
+    const auto* chosen = e.written ? e.written : &miau::vocFor (type, variant);
+    if (e.typeMorph)
+    {
+        const miau::Vocalization* sources[3];
+        for (int k = 0; k < 3; ++k)
+            sources[k] = e.mWritten[k] ? e.mWritten[k] : &miau::vocFor (e.mType[k], 0);
+        miau::buildBlend (blend, sources, e.mW);
+        chosen = &blend.voc;
+        for (int k = 0; k < 3; ++k) if (e.mW[k] >= 1) chosen = sources[k];
+    }
+    const auto& vc = *chosen;
     const auto& td = miau::types()[(size_t) type];
-    const float contour = apvts.getRawParameterValue (mi::id::contour)->load();
-    const int hold = (int) apvts.getRawParameterValue (mi::id::holdMode)->load();
-    const float hp = apvts.getRawParameterValue (mi::id::holdPos)->load();
-    const float hlen = apvts.getRawParameterValue (mi::id::holdLen)->load();
+    const auto& cat = responding ? e.partner : e.cat;
+    const float trace = e.imprint.valid() ? e.trace : 0;
+    const float contour = e.contour * cat.arc * (1 + .38f * (responding ? -.8f : 1) * e.mood);
+    const int hold = e.holdMode;
+    const float hp = e.holdPos;
+    const float hlen = e.holdLen;
 
     g.setColour (amber);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     juce::String title = u8 ("LIIKERATA – ") + u8 (td.name);
-    if (wv != nullptr)
+    if (e.typeMorph) title = u8 ("MORPH · esikatselu");
+    else if (e.written)
         title = u8 ("LIIKERATA – kirjoitettu (sävelkaari: ") + u8 (td.name) + ")";
     else if (td.real)
         title += "  (oikea kissa " + juce::String (variant + 1) + "/" + juce::String (miau::variantCount (type)) + ")";
-    g.drawText (title, r.reduced (10, 4).removeFromTop (14),
+    if (responding) title = u8 ("KAVERI · ") + u8 (td.name);
+    g.drawText (title, r.reduced (10, 4).removeFromTop (14).withTrimmedRight (140),
                 juce::Justification::left);
     g.setColour (dim);
     g.setFont (juce::FontOptions (11.0f));
@@ -202,7 +245,10 @@ void TrajectoryView::paint (juce::Graphics& g)
     for (int i = 0; i <= 200; ++i)
     {
         const float t = i / 200.0f;
-        ampP.lineTo (plot.getX() + t * plot.getWidth(), plot.getBottom() - juce::jlimit (0.0f, 1.3f, vc.amp.eval (t)) * plot.getHeight() * 0.7f);
+        const float original = vc.amp.eval (t);
+        const float imported = miau::Imprint::at (e.imprint.energy, t) * (vc.written ? original : 1);
+        const float level = miau::lerp (original, imported, trace);
+        ampP.lineTo (plot.getX() + t * plot.getWidth(), plot.getBottom() - juce::jlimit (0.0f, 1.3f, level) * plot.getHeight() * 0.7f);
     }
     ampP.lineTo (plot.getRight(), plot.getBottom());
     ampP.closeSubPath();
@@ -218,7 +264,7 @@ void TrajectoryView::paint (juce::Graphics& g)
         for (int i = 0; i <= 200; ++i)
         {
             const float t = i / 200.0f;
-            const float y = fy (ft[k]->eval (t));
+            const float y = fy (ft[k]->eval (miau::lerp (t, e.vowel, e.freeze)) / cat.size);
             if (i == 0) pth.startNewSubPath (plot.getX(), y); else pth.lineTo (plot.getX() + t * plot.getWidth(), y);
         }
         g.setColour (teal.withAlpha (0.55f));
@@ -229,13 +275,22 @@ void TrajectoryView::paint (juce::Graphics& g)
     for (int i = 0; i <= 200; ++i)
     {
         const float t = i / 200.0f;
-        const float st = juce::jlimit (-12.0f, 12.0f, vc.pitch.eval (t) * contour);
+        const float pitch = miau::lerp (vc.pitch.eval (t), miau::Imprint::at (e.imprint.pitch, t), trace);
+        const float end = juce::jlimit (0.0f, 1.0f, (t - .55f) / .4f);
+        const float st = juce::jlimit (-12.0f, 12.0f, pitch * contour + end * end * (cat.ending + vc.inflection) * e.contour);
         const float y = plot.getCentreY() - st / 12.0f * plot.getHeight() * 0.45f;
         if (i == 0) pp.startNewSubPath (plot.getX(), y); else pp.lineTo (plot.getX() + t * plot.getWidth(), y);
     }
     g.setColour (pink);
     g.strokePath (pp, juce::PathStrokeType (2.0f));
 
+    if (e.freeze > 0)
+    {
+        const float x = plot.getX() + e.vowel * plot.getWidth();
+        g.setColour (teal.withAlpha (.4f + .6f * e.freeze));
+        g.drawLine (x, plot.getY(), x, plot.getBottom(), 1.5f);
+        g.fillEllipse (x - 4, plot.getY(), 8, 8);
+    }
     // toistopää
     const float ph = tele.playhead.load();
     if (ph >= 0)
@@ -294,7 +349,7 @@ MorphPanel::MorphPanel (MiauProcessor& p)
     : proc (p),
       onButton (p.apvts, mi::id::morphOn, "MORPH",
                 u8 ("Morph päälle: ääni liukuu lokeroiden A, B (ja C) välillä Morph-säätimellä. Päällä ollessa "
-                    "muut säätimet eivät vaikuta ääneen (paitsi Voimakkuus) – ääni tulee lokeroista.")),
+                    "muut säätimet eivät vaikuta ääneen (paitsi Voimakkuus ja Oma kaari) – ääni tulee lokeroista.")),
       countBox (p.apvts, mi::id::morphCount, u8 ("Lokerot"), u8 ("Morph kahden (A–B) tai kolmen (A–B–C) lokeron välillä."), 86)
 {
     addAndMakeVisible (onButton);
@@ -408,10 +463,11 @@ void MorphPanel::resized()
 // ---------------------------------------------------------------------------
 MiauEditor::MiauEditor (MiauProcessor& p)
     : AudioProcessorEditor (p), proc (p),
-      trajectory (p.apvts, p.telemetry(), [&p] { return p.writtenVoc(); }),
+      trajectory (p),
       steps (p.apvts, p.telemetry()), morph (p)
 {
     setLookAndFeel (&lnf);
+    trajectory.setTooltip (u8 ("Raahaa vokaalia käyrällä. Jos lukko on auki, se kytkeytyy päälle. Vapauta kääntämällä Vokaalilukko nollaan."));
     auto& s = p.apvts;
     auto knob = [&s] (Section& sec, const char* pid, const char* cap, const char* tip, int w = 66)
     { sec.add (std::make_unique<Knob> (s, pid, u8 (cap), u8 (tip)), w); };
@@ -431,6 +487,15 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     knob (voice, mi::id::screech, "Rääkäisy", "Maukaisun alku: nasaali m-murina, kohinainen j ja karhea, kirkas rääkäisy. 0 = pehmeä alku, 1 = kova rääkäisy.");
     knob (voice, mi::id::vibrato, "Vibrato", "Lisävibrato. Mourussa on luontaista hidasta huojuntaa jo valmiiksi.");
 
+    choice (voice, mi::id::cat, "Kissa", "Oma = alkuperäinen. Muut kissat muuttavat kurkun kokoa, kestoa, käheyttä ja sävelkaaren loppua.", 100);
+    knob (voice, mi::id::mood, "Mieliala", "Vasen: uninen ja hengittävä. Oikea: kärsimätön, nopea ja karhea. Kaveri reagoi päinvastoin.", 68);
+    choice (voice, mi::id::conversation, "Keskustelu", "Vuorotellen vaihtaa kissaa joka painalluksella. Vastaus lisää toisen kissan samalle sävelelle viiveellä. 1 KISSA estää päällekkäisen vastauksen.", 116);
+    choice (voice, mi::id::partner, "Kaveri", "Toisen kissan oma ääntöväylä ja äänihuulet.", 94);
+    knob (voice, mi::id::replyTime, "Vastaus", "Kauanko kaveri odottaa nuotin alusta ennen omaa maukaisuaan. Nolla = yhdessä.", 70);
+    knob (voice, mi::id::width, "Etäisyys", "Kissojen etäisyys toisistaan stereokuvassa. Nolla keskittää molemmat.", 68);
+
+    knob (voice, mi::id::purity, "Puhtaus", "Vähentää jatkuvaa pörinää ja huojuntaa. Täysillä Paine tuottaa epäsäännöllistä värähtelyä. Karheus lisää yhä alisäveltä.", 66);
+
     knob (time, mi::id::stretch, "Venytys", "Liikeradan kesto. Venyttää aikaa muuttamatta säveltä tai vokaaleja: hidastettu miau on miiiaaauuu.");
     choice (time, mi::id::holdMode, "Pito", "Mitä tapahtuu, kun koskettimen pitää pohjassa: Kerta = soi aina kokonaan kuin oikea kissa, Pysäytä = jää pitokohtaan, Edestakaisin ja Luuppi = liikkuu pitoalueella. Irrottaessa liikerata jatkuu loppuun (miau → u).", 116);
     knob (time, mi::id::holdPos, "Pitokohta", "Siirtää pitoaluetta liikeradan alku- tai loppupäähän.");
@@ -438,6 +503,11 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     knob (time, mi::id::melt, "Venyminen", "Toistopää hidastuu outouden kasvaessa: ääni alkaa normaalisti ja venyy ja vanuu matkan varrella.");
     knob (time, mi::id::scrubDepth, "Selaus", "LFO, joka selaa toistopäätä edestakaisin: vokaalit vaeltavat.");
     knob (time, mi::id::scrubRate, "Sel. nop.", "Selauksen nopeus.");
+
+    knob (time, mi::id::freeze, "Vokaalilukko", "Lukitse suun asento ja formantit. Sävel, tavuvoimakkuus ja äänihuulet jatkavat liikettä.", 91);
+    knob (time, mi::id::vowel, "Vokaalikohta", "Lukon lukukohta. Kokeile täydellä lukolla ja liikuta tätä tai raahaa käyrän päällä.", 92);
+
+    knob (time, mi::id::strain, "Paine", "Äänihuulten värähtely horjuu maukaisun voimakkaissa kohdissa. Soita kovempaa tai nosta painetta kesken vedon.", 76);
 
     knob (weird, mi::id::weird, "Outous", "Päämakro: vokaalit menevät yli sen, mihin oikea suu pystyy, resonanssit kapenevat, kaaos, kaksoisääni ja kampa lisääntyvät. Modulaatiopyörä lisää outoutta.");
     knob (weird, mi::id::weirdTime, "Muutosaika", "Kuinka monessa sekunnissa ääni kasvaa normaalista kissasta Outous-säätimen asentoon. 0 = heti.");
@@ -449,6 +519,13 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     choice (weird, mi::id::scale, "Asteikko", "Kvantisoinnin asteikko soitetun sävelen suhteen.", 110);
     knob (weird, mi::id::comb, "Kampa", "Kampasuodin takaisinkytkennällä: metallinen putki- ja robottisävy. Negatiivinen = ontto.");
     knob (weird, mi::id::combTune, "Kampavire", "Kampasuotimen viritys perustaajuuteen nähden.");
+
+    knob (weird, mi::id::chatter, "Säksätys", "Ikkunalaudalla näkyy lintu! Leuka sulkeutuu epätasaisissa purskeissa.", 80);
+    knob (weird, mi::id::fur, "Turkki", "Nostaa läsnäoloa 5 kHz:n ympärillä ja pyöristää korkeinta suhinaa. Kokeile 0,8.", 74);
+
+    knob (weird, mi::id::trace, "Oma kaari", "Lainaa tuodulta kissalta sävelkaari, voimakkuus ja kesto. MIDI määrää edelleen perussävelen. Yhteinen kaikille lokeroille.", 82);
+    knob (weird, mi::id::tone, "Oma sointi", "Lainaa tuodulta kissalta osasävelten liike ja käheys. Nollassa kuulet alkuperäisen synteesin. Yhteinen kaikille lokeroille.", 84);
+    imprintPanel = &weird.add (std::make_unique<ImprintPanel> (p), 255);
 
     toggle (gate, mi::id::gateOn, "GATE", "Trancegate päälle/pois. Tahti seuraa isäntäohjelman tempoa.", 70);
     choice (gate, mi::id::gateMode, "Tila", "Voimakkuus = tavallinen gate. Suu = suu sulkeutuu (m) askelten välissä. Pilko = toistopää etenee vain gaten ollessa auki. Toisto = jokainen askel aloittaa oman pienen maukaisun.", 104);
@@ -484,7 +561,7 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     const auto tip = u8 ("Kirjoita maukaisu, esim. nnjjiaau, mrrrau tai nau. Kirjaimet: vokaalit a e i o u y ä ö, "
                          "m n (nasaalit), j (kohinainen nj-alku), w l, r (värinä), h (henkäys), välilyönti = tauko. "
                          "Toistettu kirjain = pidempi, ISO KIRJAIN = korostus. Sävelkaari tulee Ääntely-valinnasta. "
-                         "Tyhjä = valittu ääntely sellaisenaan.");
+                         "Kaverin oma vastaus pystyviivan jälkeen: njii? | mrrRAU! Kysymys nousee, huudahdus laskee. Enintään 40 merkkiä per kissa. Tyhjä = valittu ääntely sellaisenaan.");
     textLabel.setTooltip (tip);
     meowText.setTooltip (tip);
     meowText.setTextToShowWhenEmpty (u8 ("esim. nnjjiaau (tyhjä = pois)"), dim);
@@ -492,7 +569,7 @@ MiauEditor::MiauEditor (MiauProcessor& p)
     meowText.setColour (juce::TextEditor::textColourId, text);
     meowText.setColour (juce::TextEditor::focusedOutlineColourId, amber);
     meowText.setColour (juce::TextEditor::outlineColourId, line);
-    meowText.setInputRestrictions (40);
+    meowText.setInputRestrictions (miau::maxDialogue);
     meowText.setText (p.getMeowText(), false);
     meowText.onTextChange = [this] { proc.setMeowText (meowText.getText()); };
     meowText.onReturnKey = [this] { meowText.giveAwayKeyboardFocus(); };
@@ -518,7 +595,32 @@ void MiauEditor::paint (juce::Graphics& g)
     g.drawText ("Miau", 14, 6, 100, 32, juce::Justification::left);
     g.setColour (dim);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText (juce::String ("v") + MI_VERSION + u8 ("  ·  kissaäänisyntikka"), 86, 16, 260, 18, juce::Justification::left);
+    g.drawText (juce::String ("v") + MI_VERSION, 85, 15, 80, 18, juce::Justification::left);
+    // Molemmat leuat näyttävät oman äänen avautumisen, myös päällekkäin.
+    for (int i = 0; i < 2; ++i)
+    {
+        const float x = 236.0f + (float) i * 57;
+        const float jaw = proc.telemetry().jaw[i].load();
+        const auto colour = (i == 0 ? amber : teal).withAlpha (.58f + .42f * jaw);
+        juce::Path face;
+        face.startNewSubPath (x - 17, 26);
+        face.lineTo (x - 16, 9); face.lineTo (x - 7, 16);
+        face.quadraticTo (x, 13, x + 7, 16);
+        face.lineTo (x + 16, 9); face.lineTo (x + 17, 26);
+        face.cubicTo (x + 17, 44, x - 17, 44, x - 17, 26);
+        g.setColour (colour);
+        g.fillPath (face);
+        for (float dir : { -1.0f, 1.0f })
+        {
+            g.setColour (colour);
+            for (float dy : { -1.0f, 1.0f })
+                g.drawLine (x + dir * 14, 29 + dy, x + dir * 22, 29 + dy * 3);
+            g.setColour (bg);
+            const float h = 1.6f + 3 * jaw;
+            g.fillEllipse (x + dir * 7 - 2, 24 - h / 2, 4, h);
+        }
+        g.fillEllipse (x - 3, 29 - 2 * jaw, 6, 1.8f + 6 * jaw);
+    }
 }
 
 void MiauEditor::resized()
@@ -556,8 +658,10 @@ void MiauEditor::resized()
 void MiauEditor::timerCallback()
 {
     trajectory.repaint();
+    repaint (211, 2, 115, 44);
     steps.poll();
     morph.poll();
+    meowText.setEnabled (proc.apvts.getRawParameterValue (mi::id::morphOn)->load() < 0.5f);
     const int cp = proc.getCurrentProgram() + 1;
     if (presetBox.getSelectedId() != cp) presetBox.setSelectedId (cp, juce::dontSendNotification);
     // presetti tai projektin lataus voi vaihtaa tekstin

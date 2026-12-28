@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "ImprintPanel.h"
 
 class MiauLookAndFeel : public juce::LookAndFeel_V4
 {
@@ -71,17 +72,21 @@ private:
 };
 
 // Liikeradan näyttö: sävelkaari, F1/F2, voimakkuus, pitoalue ja toistopää
-class TrajectoryView : public juce::Component
+class TrajectoryView : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    TrajectoryView (juce::AudioProcessorValueTreeState& s, miau::Telemetry& t, std::function<const miau::Vocalization*()> w)
-        : apvts (s), tele (t), getWritten (std::move (w)) {}
+    explicit TrajectoryView (MiauProcessor& p) : proc (p), tele (p.telemetry()) {}
     void paint (juce::Graphics&) override;
 
 private:
-    juce::AudioProcessorValueTreeState& apvts;
+    MiauProcessor& proc;
     miau::Telemetry& tele;
-    std::function<const miau::Vocalization*()> getWritten;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool dragging = false;
+    miau::Phrase phrases[3];
+    miau::BlendVoc blend;
 };
 
 // Gate-askeleet: 16 nappia, soiva askel korostettuna
@@ -128,7 +133,7 @@ private:
     int shownCount = -1;
 };
 
-class MiauEditor : public juce::AudioProcessorEditor, private juce::Timer
+class MiauEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     explicit MiauEditor (MiauProcessor&);
@@ -138,6 +143,15 @@ public:
 
 private:
     void timerCallback() override;
+    bool isInterestedInFileDrag (const juce::StringArray& files) override
+    {
+        return files.size() == 1 && files[0].endsWithIgnoreCase (".wav");
+    }
+    void filesDropped (const juce::StringArray& files, int, int) override
+    {
+        if (isInterestedInFileDrag (files)) imprintPanel->open (juce::File (files[0]));
+    }
+    ImprintPanel* imprintPanel = nullptr; // Section omistaa
 
     MiauProcessor& proc;
     MiauLookAndFeel lnf;
