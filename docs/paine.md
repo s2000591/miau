@@ -36,4 +36,4 @@ F-seuranta 0, Pito Kerta. MP3-tiedostot ovat yksityisessä Koekuuntelussa.
 
 EngineTest tarkistaa vaikutuksen myös Oma sointi -äänellä, alukkeen säilymisen,
 lohkokoon riippumattomuuden sekä kehräyksen ja sähinän ohituksen.
-Vertailu kertoo säätimen vaikutuksesta. Aitous jää kuuntelijan arvioitavaksi.
+Vertailu kertoo säätimen vaikutuksesta.
